@@ -249,18 +249,19 @@ export default async function handler(req, res) {
       throw registrationsError;
     }
 
-    const participants = (registrations || [])
-      .map(item => Number(item.telegram_id));
+   const participants = (registrations || []).map(
+  (item) => String(item.telegram_id)
+);
 
     if (
-      participants.length < 2 ||
-      participants.some(id => !Number.isSafeInteger(id)) ||
-      new Set(participants).size !== participants.length
-    ) {
-      return res.status(400).json({
-        error: 'Invalid approved participant list'
-      });
-    }
+  participants.length < 2 ||
+  participants.some((id) => !/^\d+$/.test(id)) ||
+  new Set(participants).size !== participants.length
+) {
+  return res.status(400).json({
+    error: 'Invalid approved participant list'
+  });
+}
 
     // Barajar semillas antes de realizar el sorteo.
     const shuffled = shuffleParticipants(participants);
