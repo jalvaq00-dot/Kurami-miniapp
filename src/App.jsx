@@ -110,6 +110,7 @@ const [tournamentsStatus, setTournamentsStatus] = useState('idle');
 const [tournamentsError, setTournamentsError] = useState('');
   const [myRegistrations, setMyRegistrations] = useState([]);
 const [registeringTournament, setRegisteringTournament] = useState('');
+  const [withdrawingTournament, setWithdrawingTournament] = useState(null);
   const [generatingDraw, setGeneratingDraw] = useState(null);
 const [drawMessage, setDrawMessage] = useState('');
 const [drawError, setDrawError] = useState('');
@@ -740,6 +741,52 @@ async function loadTournamentRegistrations(tournamentId) {
     setRegisteringTournament('');
   }
 }
+  
+async function handleWithdrawRegistration(tournamentId) {
+  setWithdrawingTournament(tournamentId);
+  setRegistrationMessage('');
+
+  try {
+    const response = await fetch('/api/admin-tournaments', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        initData: tg?.initData,
+        action: 'withdraw_registration',
+        tournamentId
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.error || 'No se pudo retirar la inscripción'
+      );
+    }
+
+    setMyRegistrations(previous => [
+      ...previous.filter(
+        registration =>
+          registration.tournament_id !== tournamentId
+      ),
+      data.registration
+    ]);
+
+    setRegistrationMessage(
+      'Inscripción retirada correctamente.'
+    );
+  } catch (error) {
+    setRegistrationMessage(
+      error.message || 'No se pudo retirar la inscripción'
+    );
+  } finally {
+    setWithdrawingTournament(null);
+  }
+}
+
   
 async function handleGenerateDraw(tournament) {
   const confirmed = window.confirm(
