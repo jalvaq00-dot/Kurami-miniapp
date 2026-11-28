@@ -288,7 +288,7 @@ export default async function handler(req, res) {
         p_tournament_id: tournamentId,
         p_rounds: rounds,
         p_participant_order: shuffled,
-        p_generated_by: user.id,
+       p_generated_by: String(user.id),
         p_initial_draw: true
       }
     );
