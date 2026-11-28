@@ -1289,6 +1289,20 @@ async function handleGenerateDraw(tournament) {
     GESTIONAR INSCRIPCIONES
   </button>
 )}
+            {['admin', 'staff'].includes(profile?.role) &&
+  tournament.status === 'planned' &&
+  Number(tournament.current_round ?? 0) === 0 && (
+    <button
+      type="button"
+      className="primary-button"
+      disabled={generatingDraw === tournament.id}
+      onClick={() => handleGenerateDraw(tournament)}
+    >
+      {generatingDraw === tournament.id
+        ? 'GENERANDO SORTEO...'
+        : 'GENERAR SORTEO'}
+    </button>
+  )}
 
 {(() => {
   const registration = myRegistrations.find(
