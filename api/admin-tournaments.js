@@ -113,7 +113,8 @@ export default async function handler(req, res) {
 
 const playerAllowedActions = [
   'list_tournaments',
-  'register_for_tournament'
+  'register_for_tournament',
+  'withdraw_registration'
 ];
 
 if (
