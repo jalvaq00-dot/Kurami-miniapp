@@ -391,12 +391,16 @@ if (action === 'create_tournament') {
     .eq('telegram_id', operator.telegram_id)
     .maybeSingle();
 
-  if (existing && existing.status !== 'withdrawn') {
-    return res.status(409).json({
-      error: 'You already have a registration for this tournament'
-    });
-  }
-
+  if (
+  existing &&
+  !['withdrawn', 'rejected'].includes(existing.status)
+) {
+  return res.status(409).json({
+    error: existing.status === 'dropped'
+      ? 'You cannot re-register after dropping from this tournament'
+      : 'You already have a registration for this tournament'
+  });
+}
   if (existing) {
     const { data, error } = await supabase
       .from('tournament_registrations')
