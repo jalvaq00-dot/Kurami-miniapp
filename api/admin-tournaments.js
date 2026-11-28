@@ -453,6 +453,40 @@ if (action === 'create_tournament') {
     registration: data
   });
 }
+    
+if (action === 'withdraw_registration') {
+  if (
+    typeof tournamentId !== 'string' ||
+    !/^[0-9a-f-]{36}$/i.test(tournamentId)
+  ) {
+    return res.status(400).json({
+      error: 'Invalid tournament ID'
+    });
+  }
+
+  const { data: result, error } = await supabase.rpc(
+    'withdraw_tournament_registration',
+    {
+      p_tournament_id: tournamentId,
+      p_participant_id: String(operator.telegram_id),
+      p_actor_id: String(operator.telegram_id)
+    }
+  );
+
+  if (error) {
+    console.error('Registration withdrawal failed:', error);
+
+    return res.status(400).json({
+      error: error.message || 'Could not withdraw registration'
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    registration: result.registration
+  });
+}
+
 
     // CONSULTAR SOLICITUDES DE INSCRIPCIÓN
     if (action === 'list_registrations') {
