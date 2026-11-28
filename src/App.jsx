@@ -1351,6 +1351,7 @@ async function handleGenerateDraw(tournament) {
     </button>
   )}
 
+
 {(() => {
   const registration = myRegistrations.find(
     (item) => item.tournament_id === tournament.id
@@ -1364,27 +1365,54 @@ async function handleGenerateDraw(tournament) {
     (!tournament.registration_closes_at ||
       Date.now() <= new Date(tournament.registration_closes_at).getTime());
 
-  if (registration?.status === 'pending') {
+  const canWithdraw =
+    tournament.status === 'planned' &&
+    Number(tournament.current_round || 0) === 0;
+
+  const withdrawing =
+    withdrawingTournament === tournament.id;
+
+  if (registration?.status === 'dropped') {
     return (
       <button type="button" className="secondary-button" disabled>
-        SOLICITUD PENDIENTE
+        ABANDONASTE ESTE TORNEO
       </button>
     );
   }
 
-  if (registration?.status === 'approved') {
+  if (
+    registration?.status === 'pending' ||
+    registration?.status === 'approved'
+  ) {
     return (
-      <button type="button" className="secondary-button" disabled>
-        INSCRIPCIÓN APROBADA
-      </button>
-    );
-  }
+      <div className="tournament-registration-actions">
+        <button
+          type="button"
+          className="secondary-button"
+          disabled
+        >
+          {registration.status === 'pending'
+            ? 'SOLICITUD PENDIENTE'
+            : 'INSCRIPCIÓN APROBADA'}
+        </button>
 
-  if (registration?.status === 'rejected') {
-    return (
-      <button type="button" className="secondary-button" disabled>
-        INSCRIPCIÓN RECHAZADA
-      </button>
+        {canWithdraw && (
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={withdrawing}
+            onClick={() =>
+              handleWithdrawRegistration(tournament.id)
+            }
+          >
+            {withdrawing
+              ? 'RETIRANDO...'
+              : registration.status === 'pending'
+                ? 'RETIRAR SOLICITUD'
+                : 'RETIRAR INSCRIPCIÓN'}
+          </button>
+        )}
+      </div>
     );
   }
 
@@ -1392,17 +1420,24 @@ async function handleGenerateDraw(tournament) {
     <button
       type="button"
       className="primary-button"
-      disabled={!registrationOpen || registeringTournament === tournament.id}
+      disabled={
+        !registrationOpen ||
+        registeringTournament === tournament.id ||
+        withdrawing
+      }
       onClick={() => handleRegisterTournament(tournament.id)}
     >
       {registeringTournament === tournament.id
         ? 'ENVIANDO...'
         : registrationOpen
-          ? 'INSCRIBIRME'
+          ? registration?.status === 'rejected'
+            ? 'VOLVER A SOLICITAR'
+            : 'INSCRIBIRME'
           : 'INSCRIPCIONES CERRADAS'}
     </button>
   );
 })()}
+
           </article>
         ))}
       </div>
