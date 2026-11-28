@@ -404,13 +404,15 @@ if (action === 'create_tournament') {
   if (existing) {
     const { data, error } = await supabase
       .from('tournament_registrations')
-      .update({
-        status: 'pending',
-        registered_at: new Date().toISOString(),
-        reviewed_by: null,
-        reviewed_at: null,
-        updated_at: new Date().toISOString()
-      })
+     .update({
+  status: 'pending',
+  registered_at: new Date().toISOString(),
+  reviewed_by: null,
+  reviewed_at: null,
+  dropped_at: null,
+  drop_reason: null,
+  updated_at: new Date().toISOString()
+})
       .eq('id', existing.id)
       .select()
       .single();
