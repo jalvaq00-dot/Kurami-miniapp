@@ -1478,7 +1478,10 @@ if (registration?.status === 'dropped') {
           </button>
         )}
         
-{tournament.status === 'in_progress' && (
+{(
+  tournament.status === 'in_progress' ||
+  Number(tournament.current_round || 0) > 0
+) && (
   <button
     type="button"
     className="secondary-button"
