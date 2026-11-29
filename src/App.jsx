@@ -1361,8 +1361,8 @@ async function handleGenerateDraw(tournament) {
               <span>{tournament.game}</span>
               <span className="tournament-status">
                 {tournament.status === 'planned'
-                  ? 'PLANIFICADO'
-                  : tournament.status.toUpperCase()}
+  ? 'PLANIFICADO'
+  : (tournament.status || 'SIN ESTADO').toUpperCase()}
               </span>
             </div>
 
