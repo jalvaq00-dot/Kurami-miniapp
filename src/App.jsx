@@ -111,6 +111,7 @@ const [tournamentsError, setTournamentsError] = useState('');
   const [myRegistrations, setMyRegistrations] = useState([]);
 const [registeringTournament, setRegisteringTournament] = useState('');
   const [withdrawingTournament, setWithdrawingTournament] = useState(null);
+  const [droppingTournament, setDroppingTournament] = useState(null);
   const [generatingDraw, setGeneratingDraw] = useState(null);
 const [drawMessage, setDrawMessage] = useState('');
 const [drawError, setDrawError] = useState('');
