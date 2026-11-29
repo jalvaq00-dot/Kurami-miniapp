@@ -1431,13 +1431,19 @@ async function handleGenerateDraw(tournament) {
   const withdrawing =
     withdrawingTournament === tournament.id;
 
-  if (registration?.status === 'dropped') {
-    return (
-      <button type="button" className="secondary-button" disabled>
-        ABANDONASTE ESTE TORNEO
-      </button>
-    );
-  }
+  
+if (registration?.status === 'dropped') {
+  return (
+    <button
+      type="button"
+      className="secondary-button"
+      disabled
+    >
+      ABANDONASTE ESTE TORNEO
+    </button>
+  );
+}
+
 
   if (
     registration?.status === 'pending' ||
@@ -1471,6 +1477,22 @@ async function handleGenerateDraw(tournament) {
                 : 'RETIRAR INSCRIPCIÓN'}
           </button>
         )}
+        
+{tournament.status === 'in_progress' && (
+  <button
+    type="button"
+    className="secondary-button"
+    disabled={droppingTournament === tournament.id}
+    onClick={() =>
+      handleDropTournament(tournament.id)
+    }
+  >
+    {droppingTournament === tournament.id
+      ? 'ABANDONANDO...'
+      : 'ABANDONAR TORNEO'}
+  </button>
+)}
+
       </div>
     );
   }
