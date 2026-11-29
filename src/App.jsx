@@ -786,6 +786,65 @@ async function handleWithdrawRegistration(tournamentId) {
     setWithdrawingTournament(null);
   }
 }
+  
+async function handleDropTournament(tournamentId) {
+  const confirmed = window.confirm(
+    '¿Estás seguro de que quieres abandonar este torneo? ' +
+    'Tu inscripción pasará a DROP y no podrás volver a inscribirte. ' +
+    'Tus resultados anteriores se conservarán.'
+  );
+
+  if (!confirmed) return;
+
+  setDroppingTournament(tournamentId);
+  setRegistrationMessage('');
+
+  try {
+    const response = await fetch('/api/admin-tournaments', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        initData: tg?.initData,
+        action: 'drop_from_tournament',
+        tournamentId,
+        dropReason: ''
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.error || 'No se pudo abandonar el torneo'
+      );
+    }
+
+    setMyRegistrations(previous =>
+      previous.map(registration =>
+        registration.tournament_id === tournamentId
+          ? {
+              ...registration,
+              status: 'dropped',
+              dropped_at: new Date().toISOString()
+            }
+          : registration
+      )
+    );
+
+    setRegistrationMessage(
+      'Has abandonado el torneo correctamente.'
+    );
+  } catch (error) {
+    setRegistrationMessage(
+      error.message || 'No se pudo abandonar el torneo'
+    );
+  } finally {
+    setDroppingTournament(null);
+  }
+}
+
 
   
 async function handleGenerateDraw(tournament) {
