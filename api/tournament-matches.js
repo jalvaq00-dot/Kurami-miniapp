@@ -1,0 +1,229 @@
+
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
+
+function verifyTelegram(initData, botToken) {
+  const params = new URLSearchParams(initData);
+  const receivedHash = params.get('hash');
+
+  if (!receivedHash || !/^[a-f0-9]{64}$/i.test(receivedHash)) {
+    return null;
+  }
+
+  const authDate = Number(params.get('auth_date'));
+
+  if (!authDate || Date.now() / 1000 - authDate > 86400) {
+    return null;
+  }
+
+  const dataCheckString = [...params.entries()]
+    .filter(([key]) => key !== 'hash')
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => `${key}=${value}`)
+    .join('\n');
+
+  const secretKey = createHmac('sha256', 'WebAppData')
+    .update(botToken)
+    .digest();
+
+  const calculatedHash = createHmac('sha256', secretKey)
+    .update(dataCheckString)
+    .digest();
+
+  const receivedBuffer = Buffer.from(receivedHash, 'hex');
+
+  if (
+    receivedBuffer.length !== calculatedHash.length ||
+    !timingSafeEqual(receivedBuffer, calculatedHash)
+  ) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(params.get('user') || 'null');
+  } catch {
+    return null;
+  }
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+
+  if (req.method !== 'POST') {
+    return res.status(405).json({
+      error: 'Method not allowed'
+    });
+  }
+
+  try {
+    const {
+      SUPABASE_URL,
+      SUPABASE_SECRET_KEY,
+      TELEGRAM_BOT_TOKEN
+    } = process.env;
+
+    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !TELEGRAM_BOT_TOKEN) {
+      return res.status(500).json({
+        error: 'Server configuration error'
+      });
+    }
+
+    const { initData, tournamentId } = req.body || {};
+
+    if (
+      !initData ||
+      typeof tournamentId !== 'string' ||
+      !/^[0-9a-f-]{36}$/i.test(tournamentId)
+    ) {
+      return res.status(400).json({
+        error: 'Invalid request'
+      });
+    }
+
+    const user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
+
+    if (!user?.id) {
+      return res.status(401).json({
+        error: 'Invalid Telegram authentication'
+      });
+    }
+
+    const supabase = createClient(
+      SUPABASE_URL,
+      SUPABASE_SECRET_KEY,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false
+        }
+      }
+    );
+
+    // Comprobar que el usuario existe.
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('telegram_id, role')
+      .eq('telegram_id', user.id)
+      .single();
+
+    if (profileError || !profile) {
+      return res.status(403).json({
+        error: 'Profile not found'
+      });
+    }
+
+    // Comprobar que el torneo existe.
+    const { data: tournament, error: tournamentError } = await supabase
+      .from('tournaments')
+      .select('id, name, pairing_system, current_round, total_rounds')
+      .eq('id', tournamentId)
+      .single();
+
+    if (tournamentError || !tournament) {
+      return res.status(404).json({
+        error: 'Tournament not found'
+      });
+    }
+
+    // Solo pueden consultar el sorteo sus participantes aprobados
+    // o abandonados, además del administrador y el staff.
+    if (!['admin', 'staff'].includes(profile.role)) {
+      const { data: registration, error: registrationError } =
+        await supabase
+          .from('tournament_registrations')
+          .select('status')
+          .eq('tournament_id', tournamentId)
+          .eq('telegram_id', user.id)
+          .maybeSingle();
+
+      if (
+        registrationError ||
+        !registration ||
+        !['approved', 'dropped'].includes(registration.status)
+      ) {
+        return res.status(403).json({
+          error: 'Tournament participant access required'
+        });
+      }
+    }
+
+    // Obtener jornadas.
+    const { data: rounds, error: roundsError } = await supabase
+      .from('tournament_rounds')
+      .select('*')
+      .eq('tournament_id', tournamentId)
+      .order('round_number', { ascending: true });
+
+    if (roundsError) {
+      throw roundsError;
+    }
+
+    // Obtener enfrentamientos.
+    const { data: matches, error: matchesError } = await supabase
+      .from('tournament_matches')
+      .select('*')
+      .eq('tournament_id', tournamentId)
+      .order('round_number', { ascending: true })
+      .order('pairing_number', { ascending: true });
+
+    if (matchesError) {
+      throw matchesError;
+    }
+
+    // Obtener BYEs.
+    const { data: byes, error: byesError } = await supabase
+      .from('tournament_byes')
+      .select('*')
+      .eq('tournament_id', tournamentId)
+      .order('round_number', { ascending: true });
+
+    if (byesError) {
+      throw byesError;
+    }
+
+    // Recuperar los perfiles de todos los participantes del sorteo.
+    const participantIds = new Set();
+
+    for (const match of matches || []) {
+      participantIds.add(String(match.player1_telegram_id));
+      participantIds.add(String(match.player2_telegram_id));
+    }
+
+    for (const bye of byes || []) {
+      participantIds.add(String(bye.telegram_id));
+    }
+
+    const ids = [...participantIds];
+
+    let profiles = [];
+
+    if (ids.length > 0) {
+      const { data: profileData, error: profilesError } = await supabase
+        .from('profiles')
+        .select('telegram_id, nickname, display_name, first_name, username, photo_url')
+        .in('telegram_id', ids);
+
+      if (profilesError) {
+        throw profilesError;
+      }
+
+      profiles = profileData || [];
+    }
+
+    return res.status(200).json({
+      success: true,
+      tournament,
+      rounds: rounds || [],
+      matches: matches || [],
+      byes: byes || [],
+      profiles
+    });
+
+  } catch (error) {
+    console.error('Tournament matches error:', error);
+
+    return res.status(500).json({
+      error: 'Internal server error'
+    });
+  }
+}
