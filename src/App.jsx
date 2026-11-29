@@ -106,6 +106,11 @@ const [memberSaveMessage, setMemberSaveMessage] = useState('');
   }, []);
   // Gestión de torneos
 const [tournaments, setTournaments] = useState([]);
+  // Visualización de enfrentamientos
+const [selectedDrawTournament, setSelectedDrawTournament] = useState(null);
+const [tournamentDrawData, setTournamentDrawData] = useState(null);
+const [drawLoading, setDrawLoading] = useState(false);
+const [drawViewError, setDrawViewError] = useState('');
 const [tournamentsStatus, setTournamentsStatus] = useState('idle');
 const [tournamentsError, setTournamentsError] = useState('');
   const [myRegistrations, setMyRegistrations] = useState([]);
