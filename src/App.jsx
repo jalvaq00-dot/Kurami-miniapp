@@ -912,6 +912,42 @@ async function handleGenerateDraw(tournament) {
   }
 }
 
+async function handleViewTournamentDraw(tournament) {
+  setSelectedDrawTournament(tournament);
+  setTournamentDrawData(null);
+  setDrawViewError('');
+  setDrawLoading(true);
+
+  try {
+    const response = await fetch('/api/tournament-matches', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        initData: tg?.initData,
+        tournamentId: tournament.id
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        result.error || 'No se pudieron cargar los enfrentamientos'
+      );
+    }
+
+    setTournamentDrawData(result);
+
+  } catch (error) {
+    console.error('Tournament matches loading failed:', error);
+    setDrawViewError(error.message);
+  } finally {
+    setDrawLoading(false);
+  }
+}
+
 
   return (
     <main className="app-shell">
