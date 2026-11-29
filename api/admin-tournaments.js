@@ -455,6 +455,7 @@ if (action === 'create_tournament') {
   });
 }
     
+
 if (action === 'withdraw_registration') {
   if (
     typeof tournamentId !== 'string' ||
@@ -464,7 +465,30 @@ if (action === 'withdraw_registration') {
       error: 'Invalid tournament ID'
     });
   }
-  
+
+  const { data: result, error } = await supabase.rpc(
+    'withdraw_tournament_registration',
+    {
+      p_tournament_id: tournamentId,
+      p_participant_id: String(operator.telegram_id),
+      p_actor_id: String(operator.telegram_id)
+    }
+  );
+
+  if (error) {
+    console.error('Registration withdrawal failed:', error);
+
+    return res.status(400).json({
+      error: error.message || 'Could not withdraw registration'
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    registration: result.registration
+  });
+}
+
 if (action === 'drop_from_tournament') {
   if (
     typeof tournamentId !== 'string' ||
@@ -501,29 +525,6 @@ if (action === 'drop_from_tournament') {
   return res.status(200).json(result);
 }
 
-
-  const { data: result, error } = await supabase.rpc(
-    'withdraw_tournament_registration',
-    {
-      p_tournament_id: tournamentId,
-      p_participant_id: String(operator.telegram_id),
-      p_actor_id: String(operator.telegram_id)
-    }
-  );
-
-  if (error) {
-    console.error('Registration withdrawal failed:', error);
-
-    return res.status(400).json({
-      error: error.message || 'Could not withdraw registration'
-    });
-  }
-
-  return res.status(200).json({
-    success: true,
-    registration: result.registration
-  });
-}
 
 
     // CONSULTAR SOLICITUDES DE INSCRIPCIÓN
