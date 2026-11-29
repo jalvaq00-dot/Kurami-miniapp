@@ -464,6 +464,43 @@ if (action === 'withdraw_registration') {
       error: 'Invalid tournament ID'
     });
   }
+  
+if (action === 'drop_from_tournament') {
+  if (
+    typeof tournamentId !== 'string' ||
+    !/^[0-9a-f-]{36}$/i.test(tournamentId)
+  ) {
+    return res.status(400).json({
+      error: 'Invalid tournament ID'
+    });
+  }
+
+  const dropReason =
+    typeof req.body.dropReason === 'string'
+      ? req.body.dropReason.trim().slice(0, 500)
+      : '';
+
+  const { data: result, error } = await supabase.rpc(
+    'drop_tournament_participant',
+    {
+      p_tournament_id: tournamentId,
+      p_participant_id: String(operator.telegram_id),
+      p_actor_id: String(operator.telegram_id),
+      p_drop_reason: dropReason || null
+    }
+  );
+
+  if (error) {
+    console.error('Tournament DROP failed:', error);
+
+    return res.status(400).json({
+      error: error.message || 'Could not drop from tournament'
+    });
+  }
+
+  return res.status(200).json(result);
+}
+
 
   const { data: result, error } = await supabase.rpc(
     'withdraw_tournament_registration',
