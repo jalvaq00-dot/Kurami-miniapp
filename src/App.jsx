@@ -1721,6 +1721,170 @@ if (registration?.status === 'dropped') {
     </section>
   </div>
 )}
+      
+{selectedDrawTournament && (
+  <div className="admin-modal-overlay">
+    <section className="admin-modal tournament-draw-modal">
+
+      <button
+        type="button"
+        className="admin-modal-close"
+        onClick={() => {
+          setSelectedDrawTournament(null);
+          setTournamentDrawData(null);
+          setDrawViewError('');
+        }}
+      >
+        ✕
+      </button>
+
+      <div className="eyebrow">
+        KURAMI E-SPORTS · TOURNAMENT DRAW
+      </div>
+
+      <h2>{selectedDrawTournament.name}</h2>
+
+      {drawLoading && (
+        <p className="tournament-message">
+          Cargando enfrentamientos...
+        </p>
+      )}
+
+      {drawViewError && (
+        <p className="tournament-error">
+          {drawViewError}
+        </p>
+      )}
+
+      {tournamentDrawData && (
+        <>
+          <p>
+            {tournamentDrawData.tournament.pairing_system === 'league'
+              ? 'LIGA · TODOS CONTRA TODOS'
+              : 'SISTEMA SUIZO'}
+          </p>
+
+          {tournamentDrawData.rounds.map((round) => {
+            const roundMatches =
+              tournamentDrawData.matches.filter(
+                (match) =>
+                  match.round_number === round.round_number
+              );
+
+            const roundByes =
+              tournamentDrawData.byes.filter(
+                (bye) =>
+                  bye.round_number === round.round_number
+              );
+
+            function getPlayer(telegramId) {
+              return tournamentDrawData.profiles.find(
+                (player) =>
+                  String(player.telegram_id) === String(telegramId)
+              );
+            }
+
+            function getPlayerName(telegramId) {
+              const player = getPlayer(telegramId);
+
+              return (
+                player?.nickname ||
+                player?.display_name ||
+                player?.first_name ||
+                player?.username ||
+                `Jugador ${telegramId}`
+              );
+            }
+
+            return (
+              <div
+                className="tournament-draw-round"
+                key={round.id}
+              >
+                <h3>
+                  JORNADA {round.round_number}
+                </h3>
+
+                <span className="registration-status">
+                  {round.status === 'completed'
+                    ? 'FINALIZADA'
+                    : round.status === 'in_progress'
+                      ? 'EN CURSO'
+                      : 'PENDIENTE'}
+                </span>
+
+                {roundMatches.length === 0 && (
+                  <p>No hay enfrentamientos en esta jornada.</p>
+                )}
+
+                {roundMatches.map((match) => (
+                  <article
+                    className="tournament-match-card"
+                    key={match.id}
+                  >
+                    <div>
+                      <strong>
+                        {getPlayerName(match.player1_telegram_id)}
+                      </strong>
+
+                      <span>
+                        {match.player1_score ?? '—'}
+                      </span>
+                    </div>
+
+                    <div className="tournament-match-versus">
+                      VS
+                    </div>
+
+                    <div>
+                      <strong>
+                        {getPlayerName(match.player2_telegram_id)}
+                      </strong>
+
+                      <span>
+                        {match.player2_score ?? '—'}
+                      </span>
+                    </div>
+
+                    <small>
+                      PARTIDA {match.pairing_number || '—'}
+                      {' · '}
+                      BO{match.best_of}
+                      {' · '}
+                      {match.result_status === 'walkover'
+                        ? 'VICTORIA POR WALKOVER'
+                        : match.result_status === 'confirmed'
+                          ? 'RESULTADO CONFIRMADO'
+                          : match.result_status === 'disputed'
+                            ? 'RESULTADO DISPUTADO'
+                            : match.result_status === 'judge_decided'
+                              ? 'RESUELTO POR JUEZ'
+                              : 'PENDIENTE'}
+                    </small>
+                  </article>
+                ))}
+
+                {roundByes.map((bye) => (
+                  <article
+                    className="tournament-match-card"
+                    key={bye.id}
+                  >
+                    <strong>
+                      {getPlayerName(bye.telegram_id)}
+                    </strong>
+                    <span>BYE · DESCANSA ESTA JORNADA</span>
+                  </article>
+                ))}
+              </div>
+            );
+          })}
+        </>
+      )}
+
+    </section>
+  </div>
+)}
+
 
       {active === 'jugadores' && (
         <section className="players-section">
