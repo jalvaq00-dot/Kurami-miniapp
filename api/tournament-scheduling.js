@@ -1,0 +1,244 @@
+
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
+
+function verifyTelegram(initData, botToken) {
+  const params = new URLSearchParams(initData);
+  const receivedHash = params.get('hash');
+
+  if (!receivedHash || !/^[a-f0-9]{64}$/i.test(receivedHash)) {
+    return null;
+  }
+
+  const authDate = Number(params.get('auth_date'));
+
+  if (!authDate || Date.now() / 1000 - authDate > 86400) {
+    return null;
+  }
+
+  const dataCheckString = [...params.entries()]
+    .filter(([key]) => key !== 'hash')
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => `${key}=${value}`)
+    .join('\n');
+
+  const secretKey = createHmac('sha256', 'WebAppData')
+    .update(botToken)
+    .digest();
+
+  const calculatedHash = createHmac('sha256', secretKey)
+    .update(dataCheckString)
+    .digest();
+
+  const receivedBuffer = Buffer.from(receivedHash, 'hex');
+
+  if (
+    receivedBuffer.length !== calculatedHash.length ||
+    !timingSafeEqual(receivedBuffer, calculatedHash)
+  ) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(params.get('user') || 'null');
+  } catch {
+    return null;
+  }
+}
+
+function validUUID(value) {
+  return (
+    typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+  );
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+
+  if (req.method !== 'POST') {
+    return res.status(405).json({
+      error: 'Method not allowed'
+    });
+  }
+
+  try {
+    const {
+      SUPABASE_URL,
+      SUPABASE_SECRET_KEY,
+      TELEGRAM_BOT_TOKEN
+    } = process.env;
+
+    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !TELEGRAM_BOT_TOKEN) {
+      return res.status(500).json({
+        error: 'Server configuration error'
+      });
+    }
+
+    const {
+      initData,
+      action,
+      matchId
+    } = req.body || {};
+
+    const allowedActions = [
+      'get_schedule_data'
+    ];
+
+    if (
+      !initData ||
+      !allowedActions.includes(action) ||
+      !validUUID(matchId)
+    ) {
+      return res.status(400).json({
+        error: 'Invalid request'
+      });
+    }
+
+    const user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
+
+    if (!user?.id) {
+      return res.status(401).json({
+        error: 'Invalid Telegram authentication'
+      });
+    }
+
+    const supabase = createClient(
+      SUPABASE_URL,
+      SUPABASE_SECRET_KEY,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false
+        }
+      }
+    );
+
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('telegram_id, role')
+      .eq('telegram_id', String(user.id))
+      .single();
+
+    if (profileError || !profile) {
+      return res.status(403).json({
+        error: 'Profile not found'
+      });
+    }
+
+    const { data: match, error: matchError } = await supabase
+      .from('tournament_matches')
+      .select('*')
+      .eq('id', matchId)
+      .single();
+
+    if (matchError || !match) {
+      return res.status(404).json({
+        error: 'Match not found'
+      });
+    }
+
+    const userId = String(user.id);
+
+    const isPlayer =
+      String(match.player1_telegram_id) === userId ||
+      String(match.player2_telegram_id) === userId;
+
+    const isStaff = ['admin', 'staff'].includes(profile.role);
+
+    if (!isPlayer && !isStaff) {
+      return res.status(403).json({
+        error: 'Match access required'
+      });
+    }
+
+    const { data: tournament, error: tournamentError } = await supabase
+      .from('tournaments')
+      .select('id, name, status, current_round')
+      .eq('id', match.tournament_id)
+      .single();
+
+    if (tournamentError || !tournament) {
+      return res.status(404).json({
+        error: 'Tournament not found'
+      });
+    }
+
+    const { data: round, error: roundError } = await supabase
+      .from('tournament_rounds')
+      .select('*')
+      .eq('tournament_id', match.tournament_id)
+      .eq('round_number', match.round_number)
+      .maybeSingle();
+
+    if (roundError) {
+      throw roundError;
+    }
+
+    const { data: availability, error: availabilityError } = await supabase
+      .from('tournament_match_availability')
+      .select('*')
+      .eq('match_id', matchId)
+      .eq('is_active', true);
+
+    if (availabilityError) {
+      throw availabilityError;
+    }
+
+    const { data: schedules, error: schedulesError } = await supabase
+      .from('tournament_match_schedules')
+      .select('*')
+      .eq('match_id', matchId)
+      .in('status', ['proposed', 'confirmed'])
+      .order('created_at', { ascending: false });
+
+    if (schedulesError) {
+      throw schedulesError;
+    }
+
+    const { data: checkins, error: checkinsError } = await supabase
+      .from('tournament_match_checkins')
+      .select('*')
+      .eq('match_id', matchId);
+
+    if (checkinsError) {
+      throw checkinsError;
+    }
+
+    const { data: scheduleEvents, error: eventsError } = await supabase
+      .from('tournament_match_schedule_events')
+      .select('*')
+      .eq('match_id', matchId)
+      .order('created_at', { ascending: true });
+
+    if (eventsError) {
+      throw eventsError;
+    }
+
+    // Los jugadores solo reciben sus propias disponibilidades.
+    // Admin y staff pueden consultar las de ambos.
+    const visibleAvailability = isStaff
+      ? availability || []
+      : (availability || []).filter(
+          item => String(item.player_telegram_id) === userId
+        );
+
+    return res.status(200).json({
+      success: true,
+      tournament,
+      round,
+      match,
+      availability: visibleAvailability,
+      schedules: schedules || [],
+      checkins: checkins || [],
+      scheduleEvents: scheduleEvents || []
+    });
+
+  } catch (error) {
+    console.error('Tournament scheduling error:', error);
+
+    return res.status(500).json({
+      error: 'Internal server error'
+    });
+  }
+}
