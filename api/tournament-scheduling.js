@@ -123,13 +123,16 @@ export default async function handler(req, res) {
   action,
   matchId,
   availabilityFrom,
-  availabilityUntil
+  availabilityUntil,
+  slotStart,
+  slotEnd
 } = req.body || {};
 
    const allowedActions = [
   'get_schedule_data',
   'add_availability',
-  'find_common_availability'
+  'find_common_availability',
+  'create_schedule_proposal'
 ];
 
     if (
@@ -356,6 +359,153 @@ export default async function handler(req, res) {
         commonSlots
       });
     }
+    
+    if (action === 'create_schedule_proposal') {
+
+      if (!isPlayer) {
+        return res.status(403).json({
+          error: 'Only match participants can propose a schedule'
+        });
+      }
+
+      if (
+        match.status !== 'scheduled' ||
+        match.result_status !== 'pending' ||
+        tournament.status !== 'in_progress' ||
+        !round ||
+        round.status !== 'in_progress' ||
+        !round.deadline_at
+      ) {
+        return res.status(400).json({
+          error: 'Match is not available for scheduling'
+        });
+      }
+
+      const startTime = Date.parse(slotStart);
+      const endTime = Date.parse(slotEnd);
+      const deadlineTime = Date.parse(round.deadline_at);
+
+      if (
+        !Number.isFinite(startTime) ||
+        !Number.isFinite(endTime) ||
+        endTime - startTime !== 2 * 60 * 60 * 1000 ||
+        startTime <= Date.now() ||
+        endTime > deadlineTime
+      ) {
+        return res.status(400).json({
+          error: 'Invalid schedule proposal'
+        });
+      }
+
+      const { data: activeSchedule, error: activeError } =
+        await supabase
+          .from('tournament_match_schedules')
+          .select('id')
+          .eq('match_id', matchId)
+          .in('status', ['proposed', 'confirmed'])
+          .maybeSingle();
+
+      if (activeError) {
+        throw activeError;
+      }
+
+      if (activeSchedule) {
+        return res.status(409).json({
+          error: 'An active schedule already exists'
+        });
+      }
+
+      const player1Id = String(match.player1_telegram_id);
+      const player2Id = String(match.player2_telegram_id);
+
+      const player1Slots = (availability || []).filter(
+        item => String(item.player_telegram_id) === player1Id
+      );
+
+      const player2Slots = (availability || []).filter(
+        item => String(item.player_telegram_id) === player2Id
+      );
+
+      const commonSlots = findAvailabilityMatches(
+        player1Slots,
+        player2Slots,
+        deadlineTime
+      );
+
+      const selectedSlot = commonSlots.find(slot =>
+        Date.parse(slot.slot_start) === startTime &&
+        Date.parse(slot.slot_end) === endTime
+      );
+
+      if (!selectedSlot) {
+        return res.status(400).json({
+          error: 'The proposed time is not a common availability'
+        });
+      }
+
+      const confirmationFields = {
+        player1_confirmed_at:
+          userId === player1Id ? new Date().toISOString() : null,
+        player2_confirmed_at:
+          userId === player2Id ? new Date().toISOString() : null
+      };
+
+      const { data: newSchedule, error: scheduleError } =
+        await supabase
+          .from('tournament_match_schedules')
+          .insert({
+            match_id: matchId,
+            slot_start: selectedSlot.slot_start,
+            slot_end: selectedSlot.slot_end,
+            status: 'proposed',
+            proposed_by: userId,
+            schedule_version: 1,
+            ...confirmationFields
+          })
+          .select()
+          .single();
+
+      if (scheduleError) {
+        if (scheduleError.code === '23505') {
+          return res.status(409).json({
+            error: 'An active schedule already exists'
+          });
+        }
+
+        throw scheduleError;
+      }
+
+      const { error: eventError } = await supabase
+        .from('tournament_match_schedule_events')
+        .insert({
+          match_id: matchId,
+          schedule_id: newSchedule.id,
+          actor_telegram_id: userId,
+          event_type: 'schedule_proposed',
+          event_data: {
+            slot_start: selectedSlot.slot_start,
+            slot_end: selectedSlot.slot_end,
+            schedule_version: 1
+          }
+        });
+
+      if (eventError) {
+        await supabase
+          .from('tournament_match_schedules')
+          .update({
+            status: 'cancelled'
+          })
+          .eq('id', newSchedule.id);
+
+        throw eventError;
+      }
+
+      return res.status(201).json({
+        success: true,
+        schedule: newSchedule
+      });
+    }
+
 
     const { data: schedules, error: schedulesError } = await supabase
       .from('tournament_match_schedules')
