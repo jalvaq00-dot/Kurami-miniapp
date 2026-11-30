@@ -134,7 +134,8 @@ export default async function handler(req, res) {
   'add_availability',
   'find_common_availability',
   'create_schedule_proposal',
-  'accept_schedule'
+  'accept_schedule',
+  'reject_schedule'
 ];
 
     if (
@@ -235,6 +236,60 @@ export default async function handler(req, res) {
           error: 'Approved registration required'
         });
       }
+      
+    if (action === 'reject_schedule') {
+
+      if (!isPlayer) {
+        return res.status(403).json({
+          error: 'Only match participants can reject a schedule'
+        });
+      }
+
+      if (!validUUID(scheduleId)) {
+        return res.status(400).json({
+          error: 'Invalid schedule ID'
+        });
+      }
+
+      const { data: registration, error: registrationError } =
+        await supabase
+          .from('tournament_registrations')
+          .select('status')
+          .eq('tournament_id', match.tournament_id)
+          .eq('telegram_id', userId)
+          .maybeSingle();
+
+      if (
+        registrationError ||
+        !registration ||
+        registration.status !== 'approved'
+      ) {
+        return res.status(403).json({
+          error: 'Approved registration required'
+        });
+      }
+
+      const { data: result, error: rejectError } =
+        await supabase.rpc('reject_tournament_match_schedule', {
+          p_match_id: matchId,
+          p_schedule_id: scheduleId,
+          p_actor_id: userId
+        });
+
+      if (rejectError) {
+        console.error('Schedule rejection error:', rejectError);
+
+        return res.status(400).json({
+          error: 'Could not reject schedule'
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        result
+      });
+    }
+
 
       const { data: result, error: acceptError } =
         await supabase.rpc('accept_tournament_match_schedule', {
