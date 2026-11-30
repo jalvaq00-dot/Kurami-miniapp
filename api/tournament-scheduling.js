@@ -508,21 +508,40 @@ export default async function handler(req, res) {
         });
       }
 
-      const { data: activeSchedule, error: activeError } =
+      
+      const { data: pendingProposal, error: pendingProposalError } =
         await supabase
           .from('tournament_match_schedules')
           .select('id')
           .eq('match_id', matchId)
-          .in('status', ['proposed', 'confirmed'])
+          .eq('status', 'proposed')
           .maybeSingle();
 
-      if (activeError) {
-        throw activeError;
+      if (pendingProposalError) {
+        throw pendingProposalError;
       }
 
-      if (activeSchedule) {
+      if (pendingProposal) {
         return res.status(409).json({
-          error: 'An active schedule already exists'
+          error: 'There is already a schedule proposal awaiting confirmation'
+        });
+      }
+
+      const { data: confirmedSchedule, error: confirmedScheduleError } =
+        await supabase
+          .from('tournament_match_schedules')
+          .select('schedule_version')
+          .eq('match_id', matchId)
+          .eq('status', 'confirmed')
+          .maybeSingle();
+
+      if (confirmedScheduleError) {
+        throw confirmedScheduleError;
+      }
+
+      const nextScheduleVersion =
+        (confirmedSchedule?.schedule_version || 0) + 1;
+
         });
       }
 
@@ -570,7 +589,7 @@ export default async function handler(req, res) {
             slot_end: selectedSlot.slot_end,
             status: 'proposed',
             proposed_by: userId,
-            schedule_version: 1,
+           schedule_version: nextScheduleVersion,
             ...confirmationFields
           })
           .select()
