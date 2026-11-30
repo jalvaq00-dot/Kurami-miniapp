@@ -76,14 +76,17 @@ export default async function handler(req, res) {
     }
 
     const {
-      initData,
-      action,
-      matchId
-    } = req.body || {};
+  initData,
+  action,
+  matchId,
+  availabilityFrom,
+  availabilityUntil
+} = req.body || {};
 
     const allowedActions = [
-      'get_schedule_data'
-    ];
+  'get_schedule_data',
+  'add_availability'
+];
 
     if (
       !initData ||
@@ -173,6 +176,91 @@ export default async function handler(req, res) {
 
     if (roundError) {
       throw roundError;
+    }
+        // Registrar disponibilidad individual.
+    if (action === 'add_availability') {
+
+      if (!isPlayer) {
+        return res.status(403).json({
+          error: 'Only match participants can submit availability'
+        });
+      }
+
+      if (
+        match.status !== 'scheduled' ||
+        match.result_status !== 'pending' ||
+        tournament.status !== 'in_progress'
+      ) {
+        return res.status(400).json({
+          error: 'Match is not available for scheduling'
+        });
+      }
+
+      if (
+        !round ||
+        round.status !== 'in_progress' ||
+        !round.deadline_at
+      ) {
+        return res.status(400).json({
+          error: 'Round deadline is not configured'
+        });
+      }
+
+      const startTime = Date.parse(availabilityFrom);
+      const endTime = Date.parse(availabilityUntil);
+      const deadlineTime = Date.parse(round.deadline_at);
+
+      if (
+        !Number.isFinite(startTime) ||
+        !Number.isFinite(endTime) ||
+        !Number.isFinite(deadlineTime) ||
+        startTime <= Date.now() ||
+        endTime <= startTime ||
+        endTime > deadlineTime
+      ) {
+        return res.status(400).json({
+          error: 'Invalid availability range'
+        });
+      }
+
+      const { data: registration, error: registrationError } =
+        await supabase
+          .from('tournament_registrations')
+          .select('status')
+          .eq('tournament_id', match.tournament_id)
+          .eq('telegram_id', userId)
+          .maybeSingle();
+
+      if (
+        registrationError ||
+        !registration ||
+        registration.status !== 'approved'
+      ) {
+        return res.status(403).json({
+          error: 'Approved registration required'
+        });
+      }
+
+      const { data: savedAvailability, error: saveError } =
+        await supabase
+          .from('tournament_match_availability')
+          .insert({
+            match_id: matchId,
+            player_telegram_id: userId,
+            available_from: new Date(startTime).toISOString(),
+            available_until: new Date(endTime).toISOString()
+          })
+          .select()
+          .single();
+
+      if (saveError) {
+        throw saveError;
+      }
+
+      return res.status(201).json({
+        success: true,
+        availability: savedAvailability
+      });
     }
 
     const { data: availability, error: availabilityError } = await supabase
