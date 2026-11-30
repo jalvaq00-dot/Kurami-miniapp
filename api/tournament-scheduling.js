@@ -53,6 +53,49 @@ function validUUID(value) {
   );
 }
 
+function findAvailabilityMatches(player1Slots, player2Slots, deadline) {
+  const SLOT_DURATION = 2 * 60 * 60 * 1000;
+  const STEP_DURATION = 30 * 60 * 1000;
+
+  const matches = new Map();
+
+  for (const slot1 of player1Slots) {
+    const start1 = Date.parse(slot1.available_from);
+    const end1 = Date.parse(slot1.available_until);
+
+    for (const slot2 of player2Slots) {
+      const start2 = Date.parse(slot2.available_from);
+      const end2 = Date.parse(slot2.available_until);
+
+      const overlapStart = Math.max(start1, start2);
+      const overlapEnd = Math.min(end1, end2, deadline);
+
+      if (overlapEnd - overlapStart < SLOT_DURATION) {
+        continue;
+      }
+
+      let candidateStart =
+        Math.ceil(overlapStart / STEP_DURATION) * STEP_DURATION;
+
+      while (candidateStart + SLOT_DURATION <= overlapEnd) {
+        const candidateEnd = candidateStart + SLOT_DURATION;
+
+        matches.set(candidateStart, {
+          slot_start: new Date(candidateStart).toISOString(),
+          slot_end: new Date(candidateEnd).toISOString()
+        });
+
+        candidateStart += STEP_DURATION;
+      }
+    }
+  }
+
+  return [...matches.values()].sort(
+    (a, b) => Date.parse(a.slot_start) - Date.parse(b.slot_start)
+  );
+}
+
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 
@@ -83,9 +126,10 @@ export default async function handler(req, res) {
   availabilityUntil
 } = req.body || {};
 
-    const allowedActions = [
+   const allowedActions = [
   'get_schedule_data',
-  'add_availability'
+  'add_availability',
+  'find_common_availability'
 ];
 
     if (
@@ -271,6 +315,46 @@ export default async function handler(req, res) {
 
     if (availabilityError) {
       throw availabilityError;
+    }
+        if (action === 'find_common_availability') {
+
+      if (
+        !round ||
+        !round.deadline_at ||
+        round.status !== 'in_progress'
+      ) {
+        return res.status(400).json({
+          error: 'Round deadline is not configured'
+        });
+      }
+
+      if (match.status !== 'scheduled' || match.result_status !== 'pending') {
+        return res.status(400).json({
+          error: 'Match is not available for scheduling'
+        });
+      }
+
+      const player1Id = String(match.player1_telegram_id);
+      const player2Id = String(match.player2_telegram_id);
+
+      const player1Slots = (availability || []).filter(
+        item => String(item.player_telegram_id) === player1Id
+      );
+
+      const player2Slots = (availability || []).filter(
+        item => String(item.player_telegram_id) === player2Id
+      );
+
+      const commonSlots = findAvailabilityMatches(
+        player1Slots,
+        player2Slots,
+        Date.parse(round.deadline_at)
+      );
+
+      return res.status(200).json({
+        success: true,
+        commonSlots
+      });
     }
 
     const { data: schedules, error: schedulesError } = await supabase
