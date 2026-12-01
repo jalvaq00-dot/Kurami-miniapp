@@ -46,6 +46,28 @@ export default async function handler(req, res) {
         error: 'Server configuration error'
       });
     }
+    
+const { data: generatedCount, error: generationError } =
+  await supabase.rpc(
+    'generate_tournament_round_deadline_notifications'
+  );
+
+if (generationError) {
+  console.error(
+    'Error generating round deadline notifications:',
+    generationError
+  );
+
+  return res.status(500).json({
+    error: 'Could not generate round deadline notifications'
+  });
+}
+
+console.log(
+  'Round deadline notifications generated:',
+  generatedCount
+);
+
 
     const supabase = createClient(
       SUPABASE_URL,
