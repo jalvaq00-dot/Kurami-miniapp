@@ -1,7 +1,7 @@
 
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import { sendTelegramMessage } from './lib/telegram-notify.js';
+import { sendTelegramMessage } from '../lib/telegram-notify.js';
 
 function validCronSecret(req) {
   const expected = process.env.CRON_SECRET;
