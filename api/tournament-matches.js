@@ -68,17 +68,21 @@ export default async function handler(req, res) {
       });
     }
 
-    const { initData, tournamentId } = req.body || {};
+    const { initData, tournamentId, matchId } = req.body || {};
 
-    if (
-      !initData ||
-      typeof tournamentId !== 'string' ||
-      !/^[0-9a-f-]{36}$/i.test(tournamentId)
-    ) {
-      return res.status(400).json({
-        error: 'Invalid request'
-      });
-    }
+const hasTournamentId = typeof tournamentId === 'string';
+const hasMatchId = typeof matchId === 'string';
+
+if (
+  !initData ||
+  (!hasTournamentId && !hasMatchId) ||
+  (hasTournamentId && !/^[0-9a-f-]{36}$/i.test(tournamentId)) ||
+  (hasMatchId && !/^[0-9a-f-]{36}$/i.test(matchId))
+) {
+  return res.status(400).json({
+    error: 'Invalid request'
+  });
+}
 
     const user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
 
@@ -111,6 +115,38 @@ export default async function handler(req, res) {
         error: 'Profile not found'
       });
     }
+    // Resolver el torneo a partir del enfrentamiento, si corresponde.
+let resolvedTournamentId = tournamentId || null;
+
+if (matchId) {
+  const { data: requestedMatch, error: requestedMatchError } =
+    await supabase
+      .from('tournament_matches')
+      .select('id, tournament_id')
+      .eq('id', matchId)
+      .maybeSingle();
+
+  if (requestedMatchError) {
+    throw requestedMatchError;
+  }
+
+  if (!requestedMatch) {
+    return res.status(404).json({
+      error: 'Match not found'
+    });
+  }
+
+  if (
+    resolvedTournamentId &&
+    resolvedTournamentId !== requestedMatch.tournament_id
+  ) {
+    return res.status(400).json({
+      error: 'Match does not belong to tournament'
+    });
+  }
+
+  resolvedTournamentId = requestedMatch.tournament_id;
+}
 
     // Comprobar que el torneo existe.
     const { data: tournament, error: tournamentError } = await supabase
