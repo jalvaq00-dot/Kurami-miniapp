@@ -83,13 +83,26 @@ const [memberSaveMessage, setMemberSaveMessage] = useState('');
           throw new Error(result.error || 'No se pudo verificar Telegram');
         }
 
-        if (!cancelled) {
-          setProfile(result.profile);
-          setNickname(result.profile.nickname || '');
-          setSpecialty(result.profile.specialty || '');
-          setBio(result.profile.bio || '');
-          setStatus('authenticated');
-        }
+       if (!cancelled) {
+  setProfile(result.profile);
+  setNickname(result.profile.nickname || '');
+  setSpecialty(result.profile.specialty || '');
+  setBio(result.profile.bio || '');
+
+  const startParam = tg?.initDataUnsafe?.start_param || '';
+
+  if (startParam.startsWith('match_')) {
+    const incomingMatchId = startParam.slice(6);
+
+    if (
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(incomingMatchId)
+    ) {
+      setHighlightedMatchId(incomingMatchId);
+    }
+  }
+
+  setStatus('authenticated');
+}
       } catch (err) {
         if (!cancelled) {
           setError(err.message);
@@ -111,6 +124,7 @@ const [selectedDrawTournament, setSelectedDrawTournament] = useState(null);
 const [tournamentDrawData, setTournamentDrawData] = useState(null);
 const [drawLoading, setDrawLoading] = useState(false);
 const [drawViewError, setDrawViewError] = useState('');
+  const [highlightedMatchId, setHighlightedMatchId] = useState(null);
 const [tournamentsStatus, setTournamentsStatus] = useState('idle');
 const [tournamentsError, setTournamentsError] = useState('');
   const [myRegistrations, setMyRegistrations] = useState([]);
