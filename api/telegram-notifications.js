@@ -1,7 +1,7 @@
 
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import { sendTelegramMessage } from './lib/telegram-notify.js';
+import { sendTelegramMessage } from '../lib/telegram-notify.js';
 
 function verifyTelegram(initData, botToken) {
   if (!initData || !botToken) return null;
