@@ -127,17 +127,19 @@ export default async function handler(req, res) {
   slotStart,
   slotEnd,
   scheduleId
+      staffSlotStart,
+staffReason
 } = req.body || {};
 
-   const allowedActions = [
+  const allowedActions = [
   'get_schedule_data',
   'add_availability',
   'find_common_availability',
   'create_schedule_proposal',
   'accept_schedule',
-  'reject_schedule'
+  'reject_schedule',
+  'staff_set_schedule'
 ];
-
     if (
       !initData ||
       !allowedActions.includes(action) ||
@@ -204,6 +206,55 @@ export default async function handler(req, res) {
         error: 'Match access required'
       });
     }
+  
+    if (action === 'staff_set_schedule') {
+
+      if (!isStaff) {
+        return res.status(403).json({
+          error: 'Administrator or staff access required'
+        });
+      }
+
+      if (
+        typeof staffSlotStart !== 'string' ||
+        Number.isNaN(Date.parse(staffSlotStart))
+      ) {
+        return res.status(400).json({
+          error: 'Invalid schedule start'
+        });
+      }
+
+      if (
+        typeof staffReason !== 'string' ||
+        staffReason.trim().length < 3
+      ) {
+        return res.status(400).json({
+          error: 'A reason of at least 3 characters is required'
+        });
+      }
+
+      const { data: result, error: staffScheduleError } =
+        await supabase.rpc('staff_set_tournament_match_schedule', {
+          p_match_id: matchId,
+          p_slot_start: new Date(staffSlotStart).toISOString(),
+          p_actor_id: userId,
+          p_reason: staffReason.trim()
+        });
+
+      if (staffScheduleError) {
+        console.error('Staff schedule error:', staffScheduleError);
+
+        return res.status(400).json({
+          error: 'Could not set match schedule'
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        result
+      });
+    }
+
     
     if (action === 'accept_schedule') {
 
