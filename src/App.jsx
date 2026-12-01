@@ -998,6 +998,23 @@ async function handleViewIncomingMatch(matchId) {
     setDrawLoading(false);
   }
 }
+  useEffect(() => {
+  if (
+    status !== 'authenticated' ||
+    !highlightedMatchId ||
+    selectedDrawTournament ||
+    drawLoading
+  ) {
+    return;
+  }
+
+  handleViewIncomingMatch(highlightedMatchId);
+}, [
+  status,
+  highlightedMatchId,
+  selectedDrawTournament,
+  drawLoading
+]);
 
   return (
     <main className="app-shell">
