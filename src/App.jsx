@@ -1885,10 +1885,15 @@ if (registration?.status === 'dropped') {
                 )}
 
                 {roundMatches.map((match) => (
-                  <article
-                    className="tournament-match-card"
-                    key={match.id}
-                  >
+                 <article
+  className={`tournament-match-card ${
+    highlightedMatchId === match.id
+      ? 'tournament-match-highlighted'
+      : ''
+  }`}
+  key={match.id}
+  id={`match-${match.id}`}
+>
                     <div>
                       <strong>
                         {getPlayerName(match.player1_telegram_id)}
