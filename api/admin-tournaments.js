@@ -145,6 +145,135 @@ if (
     error: 'Player access required'
   });
 }
+    // ==========================================
+// MANTENIMIENTO DE TORNEOS
+// ==========================================
+
+const validTournamentId =
+  typeof tournamentId === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tournamentId);
+
+// CANCELAR TORNEO: ADMIN Y STAFF
+if (action === 'cancel_tournament') {
+  if (!['admin', 'staff'].includes(operator.role)) {
+    return res.status(403).json({
+      error: 'Administrator or staff access required'
+    });
+  }
+
+  if (!validTournamentId || confirmationText !== 'CANCELAR TORNEO') {
+    return res.status(400).json({
+      error: 'Invalid tournament ID or confirmation'
+    });
+  }
+
+  const { data: existing, error: lookupError } = await supabase
+    .from('tournaments')
+    .select('id, status')
+    .eq('id', tournamentId)
+    .maybeSingle();
+
+  if (lookupError) throw lookupError;
+
+  if (!existing) {
+    return res.status(404).json({
+      error: 'Tournament not found'
+    });
+  }
+
+  if (existing.status === 'cancelled') {
+    return res.status(400).json({
+      error: 'Tournament is already cancelled'
+    });
+  }
+
+  const { data: updated, error: updateError } = await supabase
+    .from('tournaments')
+    .update({
+      status: 'cancelled',
+      registration_enabled: false
+    })
+    .eq('id', tournamentId)
+    .select('id, name, status, registration_enabled')
+    .single();
+
+  if (updateError) throw updateError;
+
+  return res.status(200).json({
+    success: true,
+    tournament: updated
+  });
+}
+
+// ELIMINAR TORNEO: SOLO ADMIN
+if (action === 'delete_tournament') {
+  if (operator.role !== 'admin') {
+    return res.status(403).json({
+      error: 'Administrator access required'
+    });
+  }
+
+  if (!validTournamentId || confirmationText !== 'ELIMINAR TORNEO') {
+    return res.status(400).json({
+      error: 'Invalid tournament ID or confirmation'
+    });
+  }
+
+  const { data: deleted, error: deleteError } = await supabase
+    .from('tournaments')
+    .delete()
+    .eq('id', tournamentId)
+    .select('id')
+    .maybeSingle();
+
+  if (deleteError) throw deleteError;
+
+  if (!deleted) {
+    return res.status(404).json({
+      error: 'Tournament not found'
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    deletedTournamentId: deleted.id
+  });
+}
+    // REINICIAR TODOS LOS TORNEOS: SOLO ADMIN
+if (action === 'reset_tournament_data') {
+  if (operator.role !== 'admin') {
+    return res.status(403).json({
+      error: 'Administrator access required'
+    });
+  }
+
+  if (
+    confirmationText !==
+    'REINICIAR TODOS LOS TORNEOS'
+  ) {
+    return res.status(400).json({
+      error: 'Invalid reset confirmation'
+    });
+  }
+
+  const { count, error: resetError } = await supabase
+    .from('tournaments')
+    .delete({ count: 'exact' })
+    .not('id', 'is', null);
+
+  if (resetError) {
+    console.error('Tournament reset failed:', resetError);
+
+    return res.status(500).json({
+      error: 'Could not reset tournament data'
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    deletedTournaments: count || 0
+  });
+}
 
     // CREAR TORNEO
    
