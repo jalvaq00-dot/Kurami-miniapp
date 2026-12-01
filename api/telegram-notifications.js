@@ -1,5 +1,5 @@
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { sendTelegramMessage } from './lib/telegram-notify.js';
 
@@ -119,30 +119,28 @@ export default async function handler(req, res) {
       });
     }
 
-    const { data: notification, error: notificationError } =
-      await supabase
-        .from('tournament_notifications')
-        .select('*')
-        .eq('id', notificationId)
-        .single();
+  
+    const workerId = `${userId}:${randomUUID()}`;
 
-    if (notificationError || !notification) {
-      return res.status(404).json({
-        error: 'Notification not found'
+    const { data: claimedNotifications, error: claimError } =
+      await supabase.rpc('claim_tournament_notification', {
+        p_notification_id: notificationId,
+        p_worker_id: workerId
       });
+
+    if (claimError) {
+      console.error('Notification claim error:', claimError);
+      throw claimError;
     }
 
-    if (notification.status !== 'pending') {
+    const notification = claimedNotifications?.[0];
+
+    if (!notification) {
       return res.status(409).json({
-        error: 'Notification has already been processed'
+        error: 'Notification is already claimed, processed or not due'
       });
     }
 
-    if (new Date(notification.scheduled_for).getTime() > Date.now()) {
-      return res.status(409).json({
-        error: 'Notification is not due yet'
-      });
-    }
 
     const { data: recipient, error: recipientError } = await supabase
       .from('profiles')
@@ -168,23 +166,53 @@ export default async function handler(req, res) {
       });
     }
 
-    await sendTelegramMessage(
-      recipient.telegram_id,
-      message
-    );
+  
+    try {
+      await sendTelegramMessage(
+        recipient.telegram_id,
+        message
+      );
+    } catch (sendError) {
+      console.error('Telegram delivery error:', sendError);
 
-    const { error: updateError } = await supabase
-      .from('tournament_notifications')
-      .update({
-        status: 'sent',
-        sent_at: new Date().toISOString(),
-        attempts: notification.attempts + 1,
-        last_error: null
-      })
-      .eq('id', notificationId)
-      .eq('status', 'pending');
+      const { error: releaseError } = await supabase
+        .from('tournament_notifications')
+        .update({
+          status: 'pending',
+          last_error: String(sendError.message || sendError).slice(0, 1000),
+          locked_at: null,
+          locked_by: null
+        })
+        .eq('id', notificationId)
+        .eq('status', 'pending')
+        .eq('locked_by', workerId);
 
-    if (updateError) {
+      if (releaseError) {
+        console.error('Notification release error:', releaseError);
+      }
+
+      return res.status(502).json({
+        error: 'Telegram message delivery failed'
+      });
+    }
+
+    const { data: updatedNotification, error: updateError } =
+      await supabase
+        .from('tournament_notifications')
+        .update({
+          status: 'sent',
+          sent_at: new Date().toISOString(),
+          last_error: null,
+          locked_at: null,
+          locked_by: null
+        })
+        .eq('id', notificationId)
+        .eq('status', 'pending')
+        .eq('locked_by', workerId)
+        .select('id')
+        .maybeSingle();
+
+    if (updateError || !updatedNotification) {
       console.error('Notification update error:', updateError);
 
       return res.status(500).json({
@@ -196,6 +224,7 @@ export default async function handler(req, res) {
       success: true,
       status: 'sent'
     });
+
 
   } catch (error) {
     console.error('Telegram notification error:', error);
