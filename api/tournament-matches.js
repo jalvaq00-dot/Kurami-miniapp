@@ -152,7 +152,7 @@ if (matchId) {
     const { data: tournament, error: tournamentError } = await supabase
       .from('tournaments')
       .select('id, name, pairing_system, current_round, total_rounds')
-      .eq('id', tournamentId)
+     .eq('id', resolvedTournamentId)
       .single();
 
     if (tournamentError || !tournament) {
@@ -168,7 +168,7 @@ if (matchId) {
         await supabase
           .from('tournament_registrations')
           .select('status')
-          .eq('tournament_id', tournamentId)
+         .eq('tournament_id', resolvedTournamentId)
           .eq('telegram_id', user.id)
           .maybeSingle();
 
@@ -187,7 +187,7 @@ if (matchId) {
     const { data: rounds, error: roundsError } = await supabase
       .from('tournament_rounds')
       .select('*')
-      .eq('tournament_id', tournamentId)
+     .eq('tournament_id', resolvedTournamentId)
       .order('round_number', { ascending: true });
 
     if (roundsError) {
@@ -198,7 +198,7 @@ if (matchId) {
     const { data: matches, error: matchesError } = await supabase
       .from('tournament_matches')
       .select('*')
-      .eq('tournament_id', tournamentId)
+    .eq('tournament_id', resolvedTournamentId)
       .order('round_number', { ascending: true })
       .order('pairing_number', { ascending: true });
 
@@ -210,7 +210,7 @@ if (matchId) {
     const { data: byes, error: byesError } = await supabase
       .from('tournament_byes')
       .select('*')
-      .eq('tournament_id', tournamentId)
+      .eq('tournament_id', resolvedTournamentId)
       .order('round_number', { ascending: true });
 
     if (byesError) {
