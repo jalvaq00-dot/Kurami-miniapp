@@ -1,0 +1,12 @@
+
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "kurami-tournament-notifications": {
+      "schedule": "*/15 * * * *",
+      "timezone": "Europe/Madrid",
+      "path": "/api/cron-tournament-notifications",
+      "requestMethod": "GET"
+    }
+  }
+}
