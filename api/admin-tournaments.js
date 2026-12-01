@@ -72,7 +72,8 @@ export default async function handler(req, res) {
       tournament,
       tournamentId,
       registrationId,
-      decision
+            decision,
+      confirmationText
     } = req.body || {};
 
     if (typeof initData !== 'string' || initData.length > 10000) {
@@ -124,6 +125,15 @@ if (
 ) {
   return res.status(403).json({
     error: 'Administrator or staff access required'
+  });
+}
+    // Mantenimiento destructivo: exclusivo de administradores.
+if (
+  ['delete_tournament', 'reset_tournament_data'].includes(action) &&
+  operator.role !== 'admin'
+) {
+  return res.status(403).json({
+    error: 'Administrator access required'
   });
 }
 
