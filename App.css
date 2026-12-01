@@ -1588,3 +1588,21 @@ footer {
   cursor: pointer;
   font-size: 17px;
 }
+.tournament-match-highlighted {
+  border: 2px solid #a855f7 !important;
+  box-shadow:
+    0 0 0 2px rgba(168, 85, 247, 0.18),
+    0 0 22px rgba(168, 85, 247, 0.35);
+  background: rgba(168, 85, 247, 0.12);
+  animation: kurami-match-highlight 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes kurami-match-highlight {
+  from {
+    box-shadow: 0 0 8px rgba(168, 85, 247, 0.18);
+  }
+
+  to {
+    box-shadow: 0 0 22px rgba(168, 85, 247, 0.45);
+  }
+}
