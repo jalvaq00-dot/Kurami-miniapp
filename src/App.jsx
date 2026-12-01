@@ -1015,6 +1015,23 @@ async function handleViewIncomingMatch(matchId) {
   selectedDrawTournament,
   drawLoading
 ]);
+  useEffect(() => {
+  if (
+    status !== 'authenticated' ||
+    !highlightedMatchId ||
+    selectedDrawTournament ||
+    drawLoading
+  ) {
+    return;
+  }
+
+  handleViewIncomingMatch(highlightedMatchId);
+}, [
+  status,
+  highlightedMatchId,
+  selectedDrawTournament,
+  drawLoading
+]);
 
   return (
     <main className="app-shell">
