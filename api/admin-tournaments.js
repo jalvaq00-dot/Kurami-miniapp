@@ -167,63 +167,36 @@ if (action === 'cancel_tournament') {
     });
   }
 
-  const { data: existing, error: lookupError } = await supabase
-    .from('tournaments')
-    .select('id, status')
-    .eq('id', tournamentId)
-    .maybeSingle();
+    const { data: updated, error: updateError } =
+    await supabase.rpc('cancel_tournament_safely', {
+      p_tournament_id: tournamentId
+    });
 
-  if (lookupError) throw lookupError;
+  if (updateError) {
+    console.error('Tournament cancellation error:', updateError);
 
-  if (!existing) {
+    return res.status(500).json({
+      error: 'Could not cancel tournament'
+    });
+  }
+
+  const cancelledTournament = updated?.[0];
+
+  if (!cancelledTournament) {
     return res.status(404).json({
-      error: 'Tournament not found'
+      error: 'Tournament not found or already cancelled'
     });
   }
-
-  if (existing.status === 'cancelled') {
-    return res.status(400).json({
-      error: 'Tournament is already cancelled'
-    });
-  }
-
- const {data:updated,error:updateError}=await supabase
-  .from('tournaments')
-  .update({
-    status: 'cancelled',
-    registration_enabled: false
-  })
-  .eq('id', tournamentId)
-  .select('id,name,status,registration_enabled')
-  .single();
-
-if (updateError) throw updateError;
-
-// Cancelar las notificaciones que todavía no se han enviado.
-const { error: notificationError } = await supabase
-  .from('tournament_notifications')
-  .update({
-    status: 'cancelled',
-    locked_at: null,
-    locked_by: null
-  })
-  .eq('tournament_id', tournamentId)
-  .eq('status', 'pending');
-
-if (notificationError) {
-  console.error(
-    'Error cancelling tournament notifications:',
-    notificationError
-  );
-
-  throw notificationError;
-}
 
   return res.status(200).json({
     success: true,
-    tournament: updated
+    tournament: {
+      id: cancelledTournament.id,
+      name: cancelledTournament.name,
+      status: cancelledTournament.status,
+      registration_enabled: cancelledTournament.registration_enabled
+    }
   });
-}
 
 // ELIMINAR TORNEO: SOLO ADMIN
 if (action === 'delete_tournament') {
