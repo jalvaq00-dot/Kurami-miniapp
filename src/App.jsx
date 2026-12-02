@@ -1721,7 +1721,7 @@ async function handleViewIncomingMatch(matchId) {
     )
   )}
 {profile?.role === 'player' &&
-  tournament.status === 'in_progress' &&
+ ['planned', 'in_progress'].includes(tournament.status) &&
   Number(tournament.current_round || 0) > 0 &&
   myRegistrations.some(
     (item) =>
@@ -1808,7 +1808,9 @@ if (registration?.status === 'dropped') {
           </button>
         )}
         
-{registration.status === 'approved' && (
+
+      : 'ABANDONAR TORNEO'}
+  </button>{registration.status === 'approved' && (
   tournament.status === 'in_progress' ||
   Number(tournament.current_round || 0) > 0
 ) && (
@@ -1822,8 +1824,6 @@ if (registration?.status === 'dropped') {
   >
     {droppingTournament === tournament.id
       ? 'ABANDONANDO...'
-      : 'ABANDONAR TORNEO'}
-  </button>
 )}
 
       </div>
