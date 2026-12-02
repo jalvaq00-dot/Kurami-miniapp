@@ -278,11 +278,15 @@ if (action === 'accept_schedule') {
       .eq('telegram_id', userId)
       .maybeSingle();
 
-  if (
-    registrationError ||
-    !registration ||
-    registration.status !== 'approved'
-  ) {
+    if (registrationError) {
+    console.error('Registration lookup error:', registrationError);
+
+    return res.status(500).json({
+      error: 'Could not verify registration'
+    });
+  }
+
+  if (!registration || registration.status !== 'approved') {
     return res.status(403).json({
       error: 'Approved registration required'
     });
@@ -330,11 +334,15 @@ if (action === 'reject_schedule') {
       .eq('telegram_id', userId)
       .maybeSingle();
 
-  if (
-    registrationError ||
-    !registration ||
-    registration.status !== 'approved'
-  ) {
+    if (registrationError) {
+    console.error('Registration lookup error:', registrationError);
+
+    return res.status(500).json({
+      error: 'Could not verify registration'
+    });
+  }
+
+  if (!registration || registration.status !== 'approved') {
     return res.status(403).json({
       error: 'Approved registration required'
     });
@@ -425,6 +433,35 @@ if (action === 'reject_schedule') {
           error: 'Match is not available for scheduling'
         });
       }
+            const { data: approvedRegistrations, error: registrationsError } =
+        await supabase
+          .from('tournament_registrations')
+          .select('telegram_id')
+          .eq('tournament_id', tournament.id)
+          .in('telegram_id', [
+            match.player1_telegram_id,
+            match.player2_telegram_id
+          ])
+          .eq('status', 'approved');
+
+      if (registrationsError) {
+        throw registrationsError;
+      }
+
+      const approvedPlayerIds = new Set(
+        (approvedRegistrations || []).map(item =>
+          String(item.telegram_id)
+        )
+      );
+
+      if (
+        !approvedPlayerIds.has(String(match.player1_telegram_id)) ||
+        !approvedPlayerIds.has(String(match.player2_telegram_id))
+      ) {
+        return res.status(403).json({
+          error: 'Both match participants must have approved registrations'
+        });
+      }
 
       if (
         !round ||
@@ -504,7 +541,8 @@ if (action === 'reject_schedule') {
     }
         if (action === 'find_common_availability') {
 
-      if (
+            if (
+        tournament.status !== 'in_progress' ||
         !round ||
         !round.deadline_at ||
         round.status !== 'in_progress'
@@ -517,6 +555,35 @@ if (action === 'reject_schedule') {
       if (match.status !== 'scheduled' || match.result_status !== 'pending') {
         return res.status(400).json({
           error: 'Match is not available for scheduling'
+        });
+      }
+                const { data: approvedRegistrations, error: registrationsError } =
+        await supabase
+          .from('tournament_registrations')
+          .select('telegram_id')
+          .eq('tournament_id', tournament.id)
+          .in('telegram_id', [
+            match.player1_telegram_id,
+            match.player2_telegram_id
+          ])
+          .eq('status', 'approved');
+
+      if (registrationsError) {
+        throw registrationsError;
+      }
+
+      const approvedPlayerIds = new Set(
+        (approvedRegistrations || []).map(item =>
+          String(item.telegram_id)
+        )
+      );
+
+      if (
+        !approvedPlayerIds.has(String(match.player1_telegram_id)) ||
+        !approvedPlayerIds.has(String(match.player2_telegram_id))
+      ) {
+        return res.status(403).json({
+          error: 'Both match participants must have approved registrations'
         });
       }
 
@@ -682,10 +749,10 @@ const player1Id = String(match.player1_telegram_id);
           schedule_id: newSchedule.id,
           actor_telegram_id: userId,
           event_type: 'schedule_proposed',
-          event_data: {
+                    event_data: {
             slot_start: selectedSlot.slot_start,
             slot_end: selectedSlot.slot_end,
-            schedule_version: 1
+            schedule_version: nextScheduleVersion
           }
         });
 
