@@ -187,17 +187,37 @@ if (action === 'cancel_tournament') {
     });
   }
 
-  const { data: updated, error: updateError } = await supabase
-    .from('tournaments')
-    .update({
-      status: 'cancelled',
-      registration_enabled: false
-    })
-    .eq('id', tournamentId)
-    .select('id, name, status, registration_enabled')
-    .single();
+ const {data:updated,error:updateError}=await supabase
+  .from('tournaments')
+  .update({
+    status: 'cancelled',
+    registration_enabled: false
+  })
+  .eq('id', tournamentId)
+  .select('id,name,status,registration_enabled')
+  .single();
 
-  if (updateError) throw updateError;
+if (updateError) throw updateError;
+
+// Cancelar las notificaciones que todavía no se han enviado.
+const { error: notificationError } = await supabase
+  .from('tournament_notifications')
+  .update({
+    status: 'cancelled',
+    locked_at: null,
+    locked_by: null
+  })
+  .eq('tournament_id', tournamentId)
+  .eq('status', 'pending');
+
+if (notificationError) {
+  console.error(
+    'Error cancelling tournament notifications:',
+    notificationError
+  );
+
+  throw notificationError;
+}
 
   return res.status(200).json({
     success: true,
