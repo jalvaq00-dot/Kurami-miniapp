@@ -224,10 +224,17 @@ staffReason
         });
       }
 
+            const staffStartTime = Date.parse(staffSlotStart);
+
       if (
-        typeof staffReason !== 'string' ||
-        staffReason.trim().length < 3
+        typeof staffSlotStart !== 'string' ||
+        !Number.isFinite(staffStartTime) ||
+        staffStartTime <= Date.now()
       ) {
+        return res.status(400).json({
+          error: 'Schedule start must be a valid future date'
+        });
+      }
         return res.status(400).json({
           error: 'A reason of at least 3 characters is required'
         });
