@@ -188,7 +188,7 @@ if (action === 'cancel_tournament') {
     });
   }
 
-  return res.status(200).json({
+    return res.status(200).json({
     success: true,
     tournament: {
       id: cancelledTournament.id,
@@ -197,6 +197,7 @@ if (action === 'cancel_tournament') {
       registration_enabled: cancelledTournament.registration_enabled
     }
   });
+}
 
 // ELIMINAR TORNEO: SOLO ADMIN
 if (action === 'delete_tournament') {
@@ -795,41 +796,42 @@ if (action === 'drop_from_tournament') {
         }
       }
 
-     const { data: updated, error: updateError } =
-  await supabase.rpc('cancel_tournament_safely', {
-    p_tournament_id: tournamentId
-  });
+           const { data: updated, error: updateError } = await supabase
+        .from('tournament_registrations')
+        .update({
+          status: decision,
+          reviewed_by: operator.telegram_id,
+          reviewed_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', registrationId)
+        .eq('status', 'pending')
+        .select('*')
+        .maybeSingle();
 
-if (updateError) {
-  console.error('Tournament cancellation error:', updateError);
+      if (updateError) {
+        console.error('Registration review failed:', updateError);
 
-  return res.status(500).json({
-    error: 'Could not cancel tournament'
-  });
-}
+        return res.status(500).json({
+          error: 'Could not review registration'
+        });
+      }
 
-const cancelledTournament = updated?.[0];
+      if (!updated) {
+        return res.status(409).json({
+          error: 'Registration has already been reviewed'
+        });
+      }
 
-if (!cancelledTournament) {
-  return res.status(404).json({
-    error: 'Tournament not found or already cancelled'
-  });
-}
-
-return res.status(200).json({
-  success: true,
-  tournament: {
-    id: cancelledTournament.id,
-    name: cancelledTournament.name,
-    status: cancelledTournament.status,
-    registration_enabled: cancelledTournament.registration_enabled
-  }
-});
+      return res.status(200).json({
+        success: true,
+        registration: updated
+      });
+    }
 
     return res.status(400).json({
       error: 'Invalid action'
     });
-
   } catch (error) {
     console.error('Admin tournaments endpoint error:', error.message);
     return res.status(500).json({
