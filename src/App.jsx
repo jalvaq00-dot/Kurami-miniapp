@@ -135,6 +135,11 @@ const [registeringTournament, setRegisteringTournament] = useState('');
 const [drawMessage, setDrawMessage] = useState('');
 const [drawError, setDrawError] = useState('');
 const [registrationMessage, setRegistrationMessage] = useState('');
+  // Mantenimiento de torneos
+const [maintenanceTarget, setMaintenanceTarget] = useState(null);
+const [maintenanceConfirmText, setMaintenanceConfirmText] = useState('');
+const [maintenanceLoading, setMaintenanceLoading] = useState(false);
+const [maintenanceError, setMaintenanceError] = useState('');
 
 const [selectedTournament, setSelectedTournament] = useState(null);
 const [tournamentRegistrations, setTournamentRegistrations] = useState([]);
@@ -160,6 +165,116 @@ const [tournamentForm, setTournamentForm] = useState({
 });
 const [creatingTournament, setCreatingTournament] = useState(false);
 const [createTournamentError, setCreateTournamentError] = useState('');
+  async function executeTournamentMaintenance() {
+  if (!maintenanceTarget || maintenanceLoading) return;
+
+  const { action, tournamentId } = maintenanceTarget;
+
+  const confirmationByAction = {
+    cancel_tournament: 'CANCELAR TORNEO',
+    delete_tournament: 'ELIMINAR TORNEO',
+    reset_tournament_data: 'REINICIAR TODOS LOS TORNEOS'
+  };
+
+  const requiredConfirmation = confirmationByAction[action];
+
+  if (
+    !requiredConfirmation ||
+    maintenanceConfirmText !== requiredConfirmation
+  ) {
+    setMaintenanceError(
+      `Escribe exactamente: ${requiredConfirmation || 'CONFIRMACIÓN INVÁLIDA'}`
+    );
+    return;
+  }
+
+  setMaintenanceLoading(true);
+  setMaintenanceError('');
+
+  try {
+    const response = await fetch('/api/admin-tournaments', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        initData: tg?.initData,
+        action,
+        tournamentId,
+        confirmationText: maintenanceConfirmText
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        result.error || 'No se pudo completar el mantenimiento'
+      );
+    }
+
+    // La operación se ha completado: cerrar la confirmación.
+    setMaintenanceTarget(null);
+    setMaintenanceConfirmText('');
+    setMaintenanceError('');
+
+    if (
+      action === 'delete_tournament' &&
+      selectedTournament?.id === tournamentId
+    ) {
+      setSelectedTournament(null);
+      setTournamentRegistrations([]);
+    }
+
+    if (action === 'reset_tournament_data') {
+      setSelectedTournament(null);
+      setTournamentRegistrations([]);
+      setSelectedDrawTournament(null);
+      setTournamentDrawData(null);
+      setMyRegistrations([]);
+    }
+
+    // Actualizar la lista de torneos.
+    try {
+      const refreshResponse = await fetch('/api/admin-tournaments', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          initData: tg?.initData,
+          action: 'list_tournaments'
+        })
+      });
+
+      const refreshResult = await refreshResponse.json();
+
+      if (!refreshResponse.ok) {
+        throw new Error(
+          refreshResult.error || 'No se pudo actualizar la lista'
+        );
+      }
+
+      setTournaments(refreshResult.tournaments || []);
+      setMyRegistrations(refreshResult.registrations || []);
+      setTournamentsStatus('success');
+
+    } catch (refreshError) {
+      console.error(
+        'Tournament list refresh error:',
+        refreshError
+      );
+      setTournamentsStatus('error');
+    }
+
+  } catch (error) {
+    console.error('Tournament maintenance error:', error);
+    setMaintenanceError(error.message);
+
+  } finally {
+    setMaintenanceLoading(false);
+  }
+}
 
   // Cargar el directorio de jugadores.
   useEffect(() => {
