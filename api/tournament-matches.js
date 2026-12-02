@@ -122,8 +122,8 @@ if (matchId) {
   const { data: requestedMatch, error: requestedMatchError } =
     await supabase
       .from('tournament_matches')
-      .select('id, tournament_id')
-      .eq('id', matchId)
+      .select('id, tournament_id, player1_telegram_id, player2_telegram_id')
+.eq('id', matchId)
       .maybeSingle();
 
   if (requestedMatchError) {
@@ -136,12 +136,23 @@ if (matchId) {
     });
   }
 
-  if (
+   if (
     resolvedTournamentId &&
     resolvedTournamentId !== requestedMatch.tournament_id
   ) {
     return res.status(400).json({
       error: 'Match does not belong to tournament'
+    });
+  }
+
+  // Los jugadores solo pueden abrir sus propios enfrentamientos.
+  if (
+    !['admin', 'staff'].includes(profile.role) &&
+    String(requestedMatch.player1_telegram_id) !== String(user.id) &&
+    String(requestedMatch.player2_telegram_id) !== String(user.id)
+  ) {
+    return res.status(403).json({
+      error: 'You cannot access this match'
     });
   }
 
@@ -194,11 +205,20 @@ if (matchId) {
       throw roundsError;
     }
 
-    // Obtener enfrentamientos.
-    const { data: matches, error: matchesError } = await supabase
+        // Obtener enfrentamientos.
+    let matchesQuery = supabase
       .from('tournament_matches')
       .select('*')
-    .eq('tournament_id', resolvedTournamentId)
+      .eq('tournament_id', resolvedTournamentId);
+
+    // Los jugadores solo reciben sus propios enfrentamientos.
+    if (!['admin', 'staff'].includes(profile.role)) {
+      matchesQuery = matchesQuery.or(
+        `player1_telegram_id.eq.${user.id},player2_telegram_id.eq.${user.id}`
+      );
+    }
+
+    const { data: matches, error: matchesError } = await matchesQuery
       .order('round_number', { ascending: true })
       .order('pairing_number', { ascending: true });
 
