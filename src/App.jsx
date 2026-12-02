@@ -1645,6 +1645,43 @@ async function handleViewIncomingMatch(matchId) {
                   : 'Sin límite de plazas'}
               </span>
             </div>
+                        {/* MANTENIMIENTO INDIVIDUAL DEL TORNEO */}
+            {['admin', 'staff'].includes(profile?.role) &&
+              !['cancelled', 'completed'].includes(tournament.status) && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => {
+                    setMaintenanceTarget({
+                      action: 'cancel_tournament',
+                      tournamentId: tournament.id,
+                      tournamentName: tournament.name
+                    });
+                    setMaintenanceConfirmText('');
+                    setMaintenanceError('');
+                  }}
+                >
+                  CANCELAR TORNEO
+                </button>
+              )}
+
+            {profile?.role === 'admin' && (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  setMaintenanceTarget({
+                    action: 'delete_tournament',
+                    tournamentId: tournament.id,
+                    tournamentName: tournament.name
+                  });
+                  setMaintenanceConfirmText('');
+                  setMaintenanceError('');
+                }}
+              >
+                ELIMINAR TORNEO
+              </button>
+            )}
 
            {['admin', 'staff'].includes(profile?.role) && (
   <button
