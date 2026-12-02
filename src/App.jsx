@@ -1809,8 +1809,11 @@ if (registration?.status === 'dropped') {
         )}
         
 
-      : 'ABANDONAR TORNEO'}
-  </button>{registration.status === 'approved' && (
+   : 'ABANDONAR TORNEO'}
+  </button>
+)}
+
+{registration.status === 'approved' && (
   tournament.status === 'in_progress' ||
   Number(tournament.current_round || 0) > 0
 ) && (
@@ -1824,6 +1827,8 @@ if (registration?.status === 'dropped') {
   >
     {droppingTournament === tournament.id
       ? 'ABANDONANDO...'
+      : 'ABANDONAR COMPETICIÓN'}
+  </button>
 )}
 
       </div>
