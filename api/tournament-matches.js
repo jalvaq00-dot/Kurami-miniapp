@@ -226,11 +226,18 @@ if (matchId) {
       throw matchesError;
     }
 
-    // Obtener BYEs.
-    const { data: byes, error: byesError } = await supabase
+      // Obtener BYEs.
+    let byesQuery = supabase
       .from('tournament_byes')
       .select('*')
-      .eq('tournament_id', resolvedTournamentId)
+      .eq('tournament_id', resolvedTournamentId);
+
+    // Los jugadores solo reciben sus propios BYEs.
+    if (!['admin', 'staff'].includes(profile.role)) {
+      byesQuery = byesQuery.eq('telegram_id', user.id);
+    }
+
+    const { data: byes, error: byesError } = await byesQuery
       .order('round_number', { ascending: true });
 
     if (byesError) {
