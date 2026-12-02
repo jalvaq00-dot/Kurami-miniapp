@@ -126,7 +126,7 @@ export default async function handler(req, res) {
   availabilityUntil,
   slotStart,
   slotEnd,
-  scheduleId
+  scheduleId,
       staffSlotStart,
 staffReason
 } = req.body || {};
@@ -207,60 +207,58 @@ staffReason
       });
     }
   
-    if (action === 'staff_set_schedule') {
+   
+if (action === 'staff_set_schedule') {
+  if (!isStaff) {
+    return res.status(403).json({
+      error: 'Administrator or staff access required'
+    });
+  }
 
-      if (!isStaff) {
-        return res.status(403).json({
-          error: 'Administrator or staff access required'
-        });
-      }
+  const staffStartTime =
+    typeof staffSlotStart === 'string'
+      ? Date.parse(staffSlotStart)
+      : NaN;
 
-      if (
-        typeof staffSlotStart !== 'string' ||
-        Number.isNaN(Date.parse(staffSlotStart))
-      ) {
-        return res.status(400).json({
-          error: 'Invalid schedule start'
-        });
-      }
+  if (
+    !Number.isFinite(staffStartTime) ||
+    staffStartTime <= Date.now()
+  ) {
+    return res.status(400).json({
+      error: 'Schedule start must be a valid future date'
+    });
+  }
 
-            const staffStartTime = Date.parse(staffSlotStart);
+  if (
+    typeof staffReason !== 'string' ||
+    staffReason.trim().length < 3
+  ) {
+    return res.status(400).json({
+      error: 'A reason of at least 3 characters is required'
+    });
+  }
 
-      if (
-        typeof staffSlotStart !== 'string' ||
-        !Number.isFinite(staffStartTime) ||
-        staffStartTime <= Date.now()
-      ) {
-        return res.status(400).json({
-          error: 'Schedule start must be a valid future date'
-        });
-      }
-        return res.status(400).json({
-          error: 'A reason of at least 3 characters is required'
-        });
-      }
+  const { data: result, error: staffScheduleError } =
+    await supabase.rpc('staff_set_tournament_match_schedule', {
+      p_match_id: matchId,
+      p_slot_start: new Date(staffSlotStart).toISOString(),
+      p_actor_id: userId,
+      p_reason: staffReason.trim()
+    });
 
-      const { data: result, error: staffScheduleError } =
-        await supabase.rpc('staff_set_tournament_match_schedule', {
-          p_match_id: matchId,
-          p_slot_start: new Date(staffSlotStart).toISOString(),
-          p_actor_id: userId,
-          p_reason: staffReason.trim()
-        });
+  if (staffScheduleError) {
+    console.error('Staff schedule error:', staffScheduleError);
 
-      if (staffScheduleError) {
-        console.error('Staff schedule error:', staffScheduleError);
+    return res.status(400).json({
+      error: 'Could not set match schedule'
+    });
+  }
 
-        return res.status(400).json({
-          error: 'Could not set match schedule'
-        });
-      }
-
-      return res.status(200).json({
-        success: true,
-        result
-      });
-    }
+  return res.status(200).json({
+    success: true,
+    result
+  });
+}
 
     
   
@@ -375,8 +373,6 @@ if (action === 'reject_schedule') {
     result
   });
 }
-
-
 
       const { data: result, error: acceptError } =
         await supabase.rpc('accept_tournament_match_schedule', {
