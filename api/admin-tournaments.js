@@ -822,31 +822,36 @@ if (action === 'drop_from_tournament') {
         }
       }
 
-      const { data: updated, error: updateError } = await supabase
-        .from('tournament_registrations')
-        .update({
-          status: decision,
-          reviewed_by: user.id,
-          reviewed_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', registrationId)
-        .eq('status', 'pending')
-        .select('*')
-        .maybeSingle();
+     const { data: updated, error: updateError } =
+  await supabase.rpc('cancel_tournament_safely', {
+    p_tournament_id: tournamentId
+  });
 
-      if (updateError || !updated) {
-        console.error('Registration review failed:', updateError?.message);
-        return res.status(500).json({
-          error: 'Could not review registration'
-        });
-      }
+if (updateError) {
+  console.error('Tournament cancellation error:', updateError);
 
-      return res.status(200).json({
-        success: true,
-        registration: updated
-      });
-    }
+  return res.status(500).json({
+    error: 'Could not cancel tournament'
+  });
+}
+
+const cancelledTournament = updated?.[0];
+
+if (!cancelledTournament) {
+  return res.status(404).json({
+    error: 'Tournament not found or already cancelled'
+  });
+}
+
+return res.status(200).json({
+  success: true,
+  tournament: {
+    id: cancelledTournament.id,
+    name: cancelledTournament.name,
+    status: cancelledTournament.status,
+    registration_enabled: cancelledTournament.registration_enabled
+  }
+});
 
     return res.status(400).json({
       error: 'Invalid action'
