@@ -1720,7 +1720,25 @@ async function handleViewIncomingMatch(matchId) {
       </button>
     )
   )}
-
+{profile?.role === 'player' &&
+  tournament.status === 'in_progress' &&
+  Number(tournament.current_round || 0) > 0 &&
+  myRegistrations.some(
+    (item) =>
+      item.tournament_id === tournament.id &&
+      ['approved', 'dropped'].includes(item.status)
+  ) && (
+    <button
+      type="button"
+      className="primary-button"
+      disabled={drawLoading}
+      onClick={() => handleViewTournamentDraw(tournament)}
+    >
+      {drawLoading
+        ? 'CARGANDO...'
+        : 'MIS ENFRENTAMIENTOS'}
+    </button>
+  )}
 
 
 {(() => {
