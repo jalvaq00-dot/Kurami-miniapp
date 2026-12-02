@@ -1762,6 +1762,7 @@ async function handleViewIncomingMatch(matchId) {
     withdrawingTournament === tournament.id;
 
   
+
 if (registration?.status === 'dropped') {
   return (
     <button
@@ -1774,87 +1775,79 @@ if (registration?.status === 'dropped') {
   );
 }
 
+if (
+  registration?.status === 'pending' ||
+  registration?.status === 'approved'
+) {
+  return (
+    <div className="tournament-registration-actions">
+      <button
+        type="button"
+        className="secondary-button"
+        disabled
+      >
+        {registration.status === 'pending'
+          ? 'SOLICITUD PENDIENTE'
+          : 'INSCRIPCIÓN APROBADA'}
+      </button>
 
-  if (
-    registration?.status === 'pending' ||
-    registration?.status === 'approved'
-  ) {
-    return (
-      <div className="tournament-registration-actions">
+      {canWithdraw && (
         <button
           type="button"
           className="secondary-button"
-          disabled
+          disabled={withdrawing}
+          onClick={() =>
+            handleWithdrawRegistration(tournament.id)
+          }
         >
-          {registration.status === 'pending'
-            ? 'SOLICITUD PENDIENTE'
-            : 'INSCRIPCIÓN APROBADA'}
+          {withdrawing
+            ? 'RETIRANDO...'
+            : registration.status === 'pending'
+              ? 'RETIRAR SOLICITUD'
+              : 'RETIRAR INSCRIPCIÓN'}
         </button>
+      )}
 
-        {canWithdraw && (
+      {registration.status === 'approved' &&
+        (tournament.status === 'in_progress' ||
+          Number(tournament.current_round || 0) > 0) && (
           <button
             type="button"
             className="secondary-button"
-            disabled={withdrawing}
+            disabled={droppingTournament === tournament.id}
             onClick={() =>
-              handleWithdrawRegistration(tournament.id)
+              handleDropTournament(tournament.id)
             }
           >
-            {withdrawing
-              ? 'RETIRANDO...'
-              : registration.status === 'pending'
-                ? 'RETIRAR SOLICITUD'
-                : 'RETIRAR INSCRIPCIÓN'}
+            {droppingTournament === tournament.id
+              ? 'ABANDONANDO...'
+              : 'ABANDONAR COMPETICIÓN'}
           </button>
         )}
-        
+    </div>
+  );
+}
 
-   : 'ABANDONAR TORNEO'}
-  </button>
-)}
-
-{registration.status === 'approved' && (
-  tournament.status === 'in_progress' ||
-  Number(tournament.current_round || 0) > 0
-) && (
+return (
   <button
     type="button"
-    className="secondary-button"
-    disabled={droppingTournament === tournament.id}
-    onClick={() =>
-      handleDropTournament(tournament.id)
+    className="primary-button"
+    disabled={
+      !registrationOpen ||
+      registeringTournament === tournament.id ||
+      withdrawing
     }
+    onClick={() => handleRegisterTournament(tournament.id)}
   >
-    {droppingTournament === tournament.id
-      ? 'ABANDONANDO...'
-      : 'ABANDONAR COMPETICIÓN'}
+    {registeringTournament === tournament.id
+      ? 'ENVIANDO...'
+      : registrationOpen
+        ? registration?.status === 'rejected'
+          ? 'VOLVER A SOLICITAR'
+          : 'INSCRIBIRME'
+        : 'INSCRIPCIONES CERRADAS'}
   </button>
-)}
-
-      </div>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      className="primary-button"
-      disabled={
-        !registrationOpen ||
-        registeringTournament === tournament.id ||
-        withdrawing
-      }
-      onClick={() => handleRegisterTournament(tournament.id)}
-    >
-      {registeringTournament === tournament.id
-        ? 'ENVIANDO...'
-        : registrationOpen
-          ? registration?.status === 'rejected'
-            ? 'VOLVER A SOLICITAR'
-            : 'INSCRIBIRME'
-          : 'INSCRIPCIONES CERRADAS'}
-    </button>
-  );
+);
 })()}
 
           </article>
