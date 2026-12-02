@@ -590,13 +590,10 @@ staffReason
         throw confirmedScheduleError;
       }
 
-      const nextScheduleVersion =
-        (confirmedSchedule?.schedule_version || 0) + 1;
+    const nextScheduleVersion =
+  (confirmedSchedule?.schedule_version || 0) + 1;
 
-        });
-      }
-
-      const player1Id = String(match.player1_telegram_id);
+const player1Id = String(match.player1_telegram_id);
       const player2Id = String(match.player2_telegram_id);
 
       const player1Slots = (availability || []).filter(
