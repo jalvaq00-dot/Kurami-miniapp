@@ -599,20 +599,21 @@ if (action === 'reject_schedule') {
         });
       }
 
-      const { data: confirmedSchedule, error: confirmedScheduleError } =
-        await supabase
-          .from('tournament_match_schedules')
-          .select('schedule_version')
-          .eq('match_id', matchId)
-          .eq('status', 'confirmed')
-          .maybeSingle();
+     const { data: latestSchedule, error: latestScheduleError } =
+  await supabase
+    .from('tournament_match_schedules')
+    .select('schedule_version')
+    .eq('match_id', matchId)
+    .order('schedule_version', { ascending: false })
+    .limit(1)
+    .maybeSingle();
 
-      if (confirmedScheduleError) {
-        throw confirmedScheduleError;
-      }
+if (latestScheduleError) {
+  throw latestScheduleError;
+}
 
-    const nextScheduleVersion =
-  (confirmedSchedule?.schedule_version || 0) + 1;
+const nextScheduleVersion =
+  (latestSchedule?.schedule_version || 0) + 1;
 
 const player1Id = String(match.player1_telegram_id);
       const player2Id = String(match.player2_telegram_id);
