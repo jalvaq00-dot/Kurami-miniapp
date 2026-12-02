@@ -297,105 +297,6 @@ if (action === 'accept_schedule') {
     });
   }
 
-  const { data: result, error: acceptError } =
-    await supabase.rpc('accept_tournament_match_schedule', {
-      p_match_id: matchId,
-      p_schedule_id: scheduleId,
-      p_actor_id: userId
-    });
-
-  if (acceptError) {
-    console.error('Schedule acceptance error:', acceptError);
-
-    return res.status(400).json({
-      error: 'Could not accept schedule'
-    });
-  }
-
-  return res.status(200).json({
-    success: true,
-    result
-  });
-}
-
-if (action === 'reject_schedule') {
-  if (!isPlayer) {
-    return res.status(403).json({
-      error: 'Only match participants can reject a schedule'
-    });
-  }
-
-  if (!validUUID(scheduleId)) {
-    return res.status(400).json({
-      error: 'Invalid schedule ID'
-    });
-  }
-
-  const { data: registration, error: registrationError } =
-    await supabase
-      .from('tournament_registrations')
-      .select('status')
-      .eq('tournament_id', match.tournament_id)
-      .eq('telegram_id', userId)
-      .maybeSingle();
-
-    if (registrationError) {
-    console.error('Registration lookup error:', registrationError);
-
-    return res.status(500).json({
-      error: 'Could not verify registration'
-    });
-  }
-
-  if (!registration || registration.status !== 'approved') {
-    return res.status(403).json({
-      error: 'Approved registration required'
-    });
-  }
-
-  const { data: result, error: rejectError } =
-    await supabase.rpc('reject_tournament_match_schedule', {
-      p_match_id: matchId,
-      p_schedule_id: scheduleId,
-      p_actor_id: userId
-    });
-
-  if (rejectError) {
-    console.error('Schedule rejection error:', rejectError);
-
-    return res.status(400).json({
-      error: 'Could not reject schedule'
-    });
-  }
-
-  return res.status(200).json({
-    success: true,
-    result
-  });
-}
-
-      const { data: result, error: acceptError } =
-        await supabase.rpc('accept_tournament_match_schedule', {
-          p_match_id: matchId,
-          p_schedule_id: scheduleId,
-          p_actor_id: userId
-        });
-
-      if (acceptError) {
-        console.error('Schedule acceptance error:', acceptError);
-
-        return res.status(400).json({
-          error: 'Could not accept schedule'
-        });
-      }
-
-      return res.status(200).json({
-        success: true,
-        result
-      });
-    }
-
-
     const { data: tournament, error: tournamentError } = await supabase
       .from('tournaments')
       .select('id, name, status, current_round')
@@ -418,6 +319,58 @@ if (action === 'reject_schedule') {
     if (roundError) {
       throw roundError;
     }
+  if (action === 'get_schedule_data') {
+  const [
+    availabilityResult,
+    schedulesResult,
+    eventsResult
+  ] = await Promise.all([
+    supabase
+      .from('tournament_match_availability')
+      .select('*')
+      .eq('match_id', matchId)
+      .eq('is_active', true)
+      .order('available_from', { ascending: true }),
+
+    supabase
+      .from('tournament_match_schedules')
+      .select('*')
+      .eq('match_id', matchId)
+      .order('schedule_version', { ascending: false }),
+
+    supabase
+      .from('tournament_match_schedule_events')
+      .select('*')
+      .eq('match_id', matchId)
+      .order('created_at', { ascending: true })
+  ]);
+
+  if (
+    availabilityResult.error ||
+    schedulesResult.error ||
+    eventsResult.error
+  ) {
+    console.error('Schedule data loading error:', {
+      availability: availabilityResult.error,
+      schedules: schedulesResult.error,
+      events: eventsResult.error
+    });
+
+    return res.status(500).json({
+      error: 'Could not load match schedule data'
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    match,
+    tournament,
+    round,
+    availability: availabilityResult.data || [],
+    schedules: schedulesResult.data || [],
+    events: eventsResult.data || []
+  });
+}
         // Registrar disponibilidad individual.
     if (action === 'add_availability') {
 
