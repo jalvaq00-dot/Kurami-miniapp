@@ -46,6 +46,10 @@ export default async function handler(req, res) {
         error: 'Server configuration error'
       });
     }
+    const supabase = createClient(
+      SUPABASE_URL,
+      SUPABASE_SECRET_KEY
+    );
     
 const { data: generatedCount, error: generationError } =
   await supabase.rpc(
@@ -67,12 +71,6 @@ console.log(
   'Round deadline notifications generated:',
   generatedCount
 );
-
-
-    const supabase = createClient(
-      SUPABASE_URL,
-      SUPABASE_SECRET_KEY
-    );
 
     const { data: pending, error: pendingError } = await supabase
       .from('tournament_notifications')
