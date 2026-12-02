@@ -1440,9 +1440,31 @@ async function handleViewIncomingMatch(matchId) {
       </div>
     )}
 
-    <div className="tournament-list-heading">
-      <h3>COMPETICIONES PUBLICADAS</h3>
-    </div>
+   <div className="tournament-list-heading">
+  <h3>COMPETICIONES PUBLICADAS</h3>
+</div>
+
+{profile?.role === 'admin' && (
+  <div className="tournament-admin-panel">
+    <button
+      type="button"
+      className="secondary-button"
+      onClick={() => {
+        setMaintenanceTarget({
+          action: 'reset_tournament_data',
+          tournamentName: 'TODOS LOS TORNEOS'
+        });
+        setMaintenanceConfirmText('');
+        setMaintenanceError('');
+      }}
+    >
+      REINICIAR TODOS LOS TORNEOS
+    </button>
+    <p className="tournament-message">
+      Elimina los torneos y sus datos asociados. Conserva los usuarios y sus roles.
+    </p>
+  </div>
+)}
     {registrationMessage && (
   <div className="registration-feedback">
     <p>{registrationMessage}</p>
@@ -1666,6 +1688,86 @@ if (registration?.status === 'dropped') {
     )}
 
   </section>
+)}
+      {/* CONFIRMACIÓN DE MANTENIMIENTO */}
+{maintenanceTarget && (
+  <div className="admin-modal-overlay">
+    <section className="admin-modal tournament-registrations-modal">
+
+      <div className="eyebrow">
+        KURAMI E-SPORTS · TOURNAMENT MAINTENANCE
+      </div>
+
+      <h2>
+        {maintenanceTarget.action === 'cancel_tournament'
+          ? 'CANCELAR TORNEO'
+          : maintenanceTarget.action === 'delete_tournament'
+            ? 'ELIMINAR TORNEO'
+            : 'REINICIAR TODOS LOS TORNEOS'}
+      </h2>
+
+      <p>
+        {maintenanceTarget.action === 'cancel_tournament'
+          ? `Se cancelará "${maintenanceTarget.tournamentName}". Se conservará su historial.`
+          : maintenanceTarget.action === 'delete_tournament'
+            ? `Se eliminará definitivamente "${maintenanceTarget.tournamentName}" junto con sus datos asociados.`
+            : 'Se eliminarán todos los torneos y sus datos asociados. Los perfiles y roles de usuario se conservarán.'}
+      </p>
+
+      <label>
+        Escribe exactamente:
+      </label>
+
+      <strong>
+        {maintenanceTarget.action === 'cancel_tournament'
+          ? 'CANCELAR TORNEO'
+          : maintenanceTarget.action === 'delete_tournament'
+            ? 'ELIMINAR TORNEO'
+            : 'REINICIAR TODOS LOS TORNEOS'}
+      </strong>
+
+      <input
+        type="text"
+        value={maintenanceConfirmText}
+        onChange={(event) =>
+          setMaintenanceConfirmText(event.target.value)
+        }
+        placeholder="Escribe el texto de confirmación"
+        disabled={maintenanceLoading}
+      />
+
+      {maintenanceError && (
+        <p className="tournament-error">
+          {maintenanceError}
+        </p>
+      )}
+
+      <button
+        type="button"
+        className="primary-button"
+        disabled={maintenanceLoading}
+        onClick={executeTournamentMaintenance}
+      >
+        {maintenanceLoading
+          ? 'PROCESANDO...'
+          : 'CONFIRMAR OPERACIÓN'}
+      </button>
+
+      <button
+        type="button"
+        className="secondary-button"
+        disabled={maintenanceLoading}
+        onClick={() => {
+          setMaintenanceTarget(null);
+          setMaintenanceConfirmText('');
+          setMaintenanceError('');
+        }}
+      >
+        VOLVER SIN CAMBIOS
+      </button>
+
+    </section>
+  </div>
 )}
 {selectedTournament && (
   <div className="admin-modal-overlay">
