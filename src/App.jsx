@@ -1081,6 +1081,44 @@ async function handleViewTournamentDraw(tournament) {
     setDrawLoading(false);
   }
 }
+  
+async function loadMatchSchedule(matchId) {
+  setScheduleLoading(true);
+  setScheduleError('');
+  setScheduleMessage('');
+  setMatchScheduleData(null);
+
+  try {
+    const response = await fetch('/api/tournament-scheduling', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        initData: tg?.initData,
+        action: 'get_schedule_data',
+        matchId
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        result.error || 'No se pudieron cargar los horarios'
+      );
+    }
+
+    setMatchScheduleData(result);
+
+  } catch (error) {
+    console.error('Match schedule loading failed:', error);
+    setScheduleError(error.message);
+  } finally {
+    setScheduleLoading(false);
+  }
+}
+
 async function handleViewIncomingMatch(matchId) {
   setTournamentDrawData(null);
   setDrawViewError('');
