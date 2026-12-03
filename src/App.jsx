@@ -1191,6 +1191,20 @@ async function handleViewIncomingMatch(matchId) {
   selectedDrawTournament,
   drawLoading
 ]);
+  function getSchedulePlayerName(telegramId) {
+  const player = tournamentDrawData?.profiles?.find(
+    (item) =>
+      String(item.telegram_id) === String(telegramId)
+  );
+
+  return (
+    player?.nickname ||
+    player?.display_name ||
+    player?.first_name ||
+    player?.username ||
+    `Jugador ${telegramId}`
+  );
+}
 
   return (
     <main className="app-shell">
@@ -2293,21 +2307,7 @@ return (
                 `Jugador ${telegramId}`
               );
             }
-          function getSchedulePlayerName(telegramId) {
-  const player = tournamentDrawData?.profiles?.find(
-    (item) =>
-      String(item.telegram_id) === String(telegramId)
-  );
-
-  return (
-    player?.nickname ||
-    player?.display_name ||
-    player?.first_name ||
-    player?.username ||
-    `Jugador ${telegramId}`
-  );
-}
-
+         
             return (
               <div
                 className="tournament-draw-round"
@@ -2700,6 +2700,7 @@ return (
 
               const isCurrentAdmin =
                 String(member.telegram_id) === String(profile?.telegram_id);
+             function getSchedulePlayerName(telegramId) {
 
               return (
                 <article
