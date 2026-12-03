@@ -2120,7 +2120,7 @@ async function handleAddAvailability() {
     </div>
   )}
 
-{profile?.role === 'player' &&
+{['player', 'admin', 'staff'].includes(profile?.role) &&
  ['planned', 'in_progress'].includes(tournament.status) &&
   Number(tournament.current_round || 0) > 0 &&
   myRegistrations.some(
