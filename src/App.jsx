@@ -2770,7 +2770,7 @@ return (
                   </div>
                  </article>
               );
-            }}
+            })}
           </div>
         )}
 
