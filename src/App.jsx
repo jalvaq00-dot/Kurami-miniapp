@@ -2462,6 +2462,16 @@ return (
     </article>
   ))
 )}
+            <button
+  type="button"
+  className="primary-button"
+  disabled={!selectedCommonSlot || scheduleActionLoading}
+  onClick={handleCreateScheduleProposal}
+>
+  {scheduleActionLoading
+    ? 'ENVIANDO...'
+    : 'ENVIAR PROPUESTA AL RIVAL'}
+</button>
 
             <h3>HORARIOS PROPUESTOS</h3>
 
