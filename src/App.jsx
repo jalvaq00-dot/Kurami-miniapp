@@ -150,6 +150,7 @@ const [registrationMessage, setRegistrationMessage] = useState('');
 const [openingRound, setOpeningRound] = useState(null);
 const [roundMessage, setRoundMessage] = useState('');
 const [roundError, setRoundError] = useState('');
+  const [closingRound, setClosingRound] = useState(null);
   // Mantenimiento de torneos
 const [maintenanceTarget, setMaintenanceTarget] = useState(null);
 const [maintenanceConfirmText, setMaintenanceConfirmText] = useState('');
@@ -1125,6 +1126,52 @@ async function handleStartTournamentRound(tournament, roundNumber) {
     setRoundError(error.message);
   } finally {
     setOpeningRound(null);
+  }
+}
+
+async function handleCompleteTournamentRound(tournament, roundNumber) {
+  const confirmed = window.confirm(
+    `¿Cerrar la ronda ${roundNumber} de "${tournament.name}"?\n\n` +
+    'Se comprobará que todos los enfrentamientos tengan resultados definitivos.'
+  );
+
+  if (!confirmed) return;
+
+  setClosingRound(tournament.id);
+  setRoundError('');
+  setRoundMessage('');
+
+  try {
+    const response = await fetch('/api/admin-tournaments', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        initData: tg?.initData,
+        action: 'complete_tournament_round',
+        tournamentId: tournament.id,
+        roundNumber
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        result.error || 'No se pudo cerrar la ronda.'
+      );
+    }
+
+    setRoundMessage(
+      `La ronda ${roundNumber} se ha cerrado correctamente.`
+    );
+
+  } catch (error) {
+    console.error('Round completion failed:', error);
+    setRoundError(error.message);
+  } finally {
+    setClosingRound(null);
   }
 }
 
