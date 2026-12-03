@@ -2176,11 +2176,11 @@ return (
       <div className="admin-modal-content">
         <p>
           <strong>
-            {getPlayerName(selectedScheduleMatch.player1_telegram_id)}
+          {getSchedulePlayerName(selectedScheduleMatch.player1_telegram_id)}
           </strong>
           {' VS '}
           <strong>
-            {getPlayerName(selectedScheduleMatch.player2_telegram_id)}
+            {getSchedulePlayerName(selectedScheduleMatch.player2_telegram_id)}
           </strong>
         </p>
 
@@ -2207,7 +2207,7 @@ return (
                 <article key={item.id}>
                   <p>
                     <strong>
-                      {getPlayerName(item.telegram_id)}
+                      {getSchedulePlayerName(item.telegram_id)}
                     </strong>
                   </p>
                   <p>
@@ -2293,6 +2293,20 @@ return (
                 `Jugador ${telegramId}`
               );
             }
+          function getSchedulePlayerName(telegramId) {
+  const player = tournamentDrawData?.profiles?.find(
+    (item) =>
+      String(item.telegram_id) === String(telegramId)
+  );
+
+  return (
+    player?.nickname ||
+    player?.display_name ||
+    player?.first_name ||
+    player?.username ||
+    `Jugador ${telegramId}`
+  );
+}
 
             return (
               <div
