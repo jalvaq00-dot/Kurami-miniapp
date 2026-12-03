@@ -316,9 +316,11 @@ if (action === 'accept_schedule') {
       .eq('round_number', match.round_number)
       .maybeSingle();
 
-    if (roundError) {
+        if (roundError) {
       throw roundError;
     }
+  }
+
   if (action === 'get_schedule_data') {
   const [
     availabilityResult,
