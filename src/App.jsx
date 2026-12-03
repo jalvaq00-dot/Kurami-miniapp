@@ -2700,7 +2700,6 @@ return (
 
               const isCurrentAdmin =
                 String(member.telegram_id) === String(profile?.telegram_id);
-             function getSchedulePlayerName(telegramId) {
 
               return (
                 <article
