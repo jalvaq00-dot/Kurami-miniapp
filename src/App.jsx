@@ -2332,6 +2332,16 @@ return (
     ? 'GUARDANDO...'
     : 'AÑADIR DISPONIBILIDAD'}
 </button>
+        <button
+  type="button"
+  className="secondary-button"
+  disabled={scheduleActionLoading}
+  onClick={handleFindCommonAvailability}
+>
+  {scheduleActionLoading
+    ? 'BUSCANDO...'
+    : 'BUSCAR HORARIOS COINCIDENTES'}
+</button>
 
         {scheduleLoading && (
           <p>Consultando disponibilidad y horarios...</p>
