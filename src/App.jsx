@@ -2453,6 +2453,7 @@ return (
 
         {matchScheduleData && (
           <>
+ <>
   <h3>DISPONIBILIDAD DE LOS JUGADORES</h3>
 
   {matchScheduleData.availability.length === 0 ? (
@@ -2476,49 +2477,50 @@ return (
       </article>
     ))
   )}
+
+  <h3>HORARIOS COINCIDENTES</h3>
+
+  {commonScheduleSlots.length === 0 ? (
+    <p>No hay horarios coincidentes disponibles.</p>
+  ) : (
+    commonScheduleSlots.map((slot, index) => (
+      <article key={slot.start || slot.slot_start || index}>
+        <p>
+          {new Date(
+            slot.start || slot.slot_start
+          ).toLocaleString('es-ES')}
+        </p>
+
+        <button
+          type="button"
+          className={
+            selectedCommonSlot === (slot.start || slot.slot_start)
+              ? 'primary-button'
+              : 'secondary-button'
+          }
+          onClick={() =>
+            setSelectedCommonSlot(slot.start || slot.slot_start)
+          }
+        >
+          {selectedCommonSlot === (slot.start || slot.slot_start)
+            ? 'HORARIO SELECCIONADO'
+            : 'SELECCIONAR HORARIO'}
+        </button>
+      </article>
+    ))
+  )}
+
+  <button
+    type="button"
+    className="primary-button"
+    disabled={!selectedCommonSlot || scheduleActionLoading}
+    onClick={handleCreateScheduleProposal}
+  >
+    {scheduleActionLoading
+      ? 'ENVIANDO...'
+      : 'ENVIAR PROPUESTA AL RIVAL'}
+  </button>
 </>
-            <h3>HORARIOS COINCIDENTES</h3>
-
-{commonScheduleSlots.length === 0 ? (
-  <p>No hay horarios coincidentes disponibles.</p>
-) : (
-  commonScheduleSlots.map((slot, index) => (
-    <article key={slot.start || slot.slot_start || index}>
-      <p>
-        {new Date(
-          slot.start || slot.slot_start
-        ).toLocaleString('es-ES')}
-      </p>
-
-      <button
-        type="button"
-        className={
-          selectedCommonSlot === (slot.start || slot.slot_start)
-            ? 'primary-button'
-            : 'secondary-button'
-        }
-        onClick={() =>
-          setSelectedCommonSlot(slot.start || slot.slot_start)
-        }
-      >
-        {selectedCommonSlot === (slot.start || slot.slot_start)
-          ? 'HORARIO SELECCIONADO'
-          : 'SELECCIONAR HORARIO'}
-      </button>
-    </article>
-  ))
-)}
-            <button
-  type="button"
-  className="primary-button"
-  disabled={!selectedCommonSlot || scheduleActionLoading}
-  onClick={handleCreateScheduleProposal}
->
-  {scheduleActionLoading
-    ? 'ENVIANDO...'
-    : 'ENVIAR PROPUESTA AL RIVAL'}
-</button>
-
             <h3>HORARIOS PROPUESTOS</h3>
 
             {matchScheduleData.schedules.length === 0 ? (
