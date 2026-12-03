@@ -2462,7 +2462,7 @@ return (
                 <article key={item.id}>
                   <p>
                     <strong>
-                      {getSchedulePlayerNagetSchedulePlayerName(item.player_telegram_id)me(item.telegram_id)}
+                      {getSchedulePlayerNagetSchedulePlayerName(item.player_telegram_id)
                     </strong>
                   </p>
                   <p>
