@@ -2453,27 +2453,30 @@ return (
 
         {matchScheduleData && (
           <>
-            <h3>DISPONIBILIDAD DE LOS JUGADORES</h3>
+  <h3>DISPONIBILIDAD DE LOS JUGADORES</h3>
 
-            {matchScheduleData.availability.length === 0 ? (
-              <p>Todavía no hay disponibilidades registradas.</p>
-            ) : (
-              matchScheduleData.availability.map((item) => (
-                <article key={item.id}>
-                  <p>
-                    <strong>
-                      {getSchedulePlayerNagetSchedulePlayerName(item.player_telegram_id)
-                    </strong>
-                  </p>
-                  <p>
-                    Desde: {new Date(item.available_from).toLocaleString('es-ES')}
-                  </p>
-                  <p>
-                    Hasta: {new Date(item.available_until).toLocaleString('es-ES')}
-                  </p>
-                </article>
-              ))
-            )}
+  {matchScheduleData.availability.length === 0 ? (
+    <p>Todavía no hay disponibilidades registradas.</p>
+  ) : (
+    matchScheduleData.availability.map((item) => (
+      <article key={item.id}>
+        <p>
+          <strong>
+            {getSchedulePlayerName(item.player_telegram_id)}
+          </strong>
+        </p>
+
+        <p>
+          Desde: {new Date(item.available_from).toLocaleString('es-ES')}
+        </p>
+
+        <p>
+          Hasta: {new Date(item.available_until).toLocaleString('es-ES')}
+        </p>
+      </article>
+    ))
+  )}
+</>
             <h3>HORARIOS COINCIDENTES</h3>
 
 {commonScheduleSlots.length === 0 ? (
