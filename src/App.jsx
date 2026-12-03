@@ -2522,17 +2522,44 @@ return (
               <p>Todavía no hay horarios propuestos.</p>
             ) : (
               matchScheduleData.schedules.map((item) => (
-                <article key={item.id}>
-                  <p>
-                    <strong>
-                      {new Date(item.slot_start).toLocaleString('es-ES')}
-                    </strong>
-                  </p>
-                  <p>
-                    Estado: {item.status}
-                  </p>
-                </article>
-              ))
+  <article key={item.id}>
+    <p>
+      <strong>
+        {new Date(item.slot_start).toLocaleString('es-ES')}
+      </strong>
+    </p>
+
+    <p>
+      Estado: {item.status}
+    </p>
+
+    {item.status === 'proposed' && (
+      <div className="tournament-registration-actions">
+        <button
+          type="button"
+          className="primary-button"
+          disabled={scheduleActionLoading}
+          onClick={() =>
+            handleScheduleDecision('accept_schedule', item.id)
+          }
+        >
+          ACEPTAR HORARIO
+        </button>
+
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={scheduleActionLoading}
+          onClick={() =>
+            handleScheduleDecision('reject_schedule', item.id)
+          }
+        >
+          RECHAZAR HORARIO
+        </button>
+      </div>
+    )}
+  </article>
+))
             )}
           </>
         )}
