@@ -1952,8 +1952,22 @@ async function handleAddAvailability() {
       </p>
     )}
 
-    {tournamentsStatus === 'success' && tournaments.length > 0 && (
-      <div className="tournament-list">
+
+{roundMessage && (
+  <p className="tournament-message">
+    {roundMessage}
+  </p>
+)}
+
+{roundError && (
+  <p className="tournament-error">
+    {roundError}
+  </p>
+)}
+
+{tournamentsStatus === 'success' && tournaments.length > 0 && (
+  <div className="tournament-list">
+
         {tournaments.map((tournament) => (
           <article
             className="tournament-card"
