@@ -127,6 +127,11 @@ const [drawViewError, setDrawViewError] = useState('');
   const [matchScheduleData, setMatchScheduleData] = useState(null);
 const [scheduleLoading, setScheduleLoading] = useState(false);
   const [selectedScheduleMatch, setSelectedScheduleMatch] = useState(null);
+  const [availabilityFrom, setAvailabilityFrom] = useState('');
+const [availabilityUntil, setAvailabilityUntil] = useState('');
+
+const [commonScheduleSlots, setCommonScheduleSlots] = useState([]);
+const [selectedCommonSlot, setSelectedCommonSlot] = useState(null);
 const [scheduleError, setScheduleError] = useState('');
 const [scheduleMessage, setScheduleMessage] = useState('');
 const [scheduleActionLoading, setScheduleActionLoading] = useState(false);
@@ -1191,6 +1196,62 @@ async function handleViewIncomingMatch(matchId) {
   selectedDrawTournament,
   drawLoading
 ]);
+  
+async function handleAddAvailability() {
+  if (!selectedScheduleMatch) return;
+
+  if (!availabilityFrom || !availabilityUntil) {
+    setScheduleError('Debes indicar el inicio y el final de tu disponibilidad.');
+    return;
+  }
+
+  if (
+    Date.parse(availabilityFrom) <= Date.now() ||
+    Date.parse(availabilityUntil) <= Date.parse(availabilityFrom)
+  ) {
+    setScheduleError('Selecciona un intervalo futuro válido.');
+    return;
+  }
+
+  setScheduleActionLoading(true);
+  setScheduleError('');
+  setScheduleMessage('');
+
+  try {
+    const response = await fetch('/api/tournament-scheduling', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        initData: tg?.initData,
+        action: 'add_availability',
+        matchId: selectedScheduleMatch.id,
+        availabilityFrom,
+        availabilityUntil
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || 'No se pudo registrar la disponibilidad.');
+    }
+
+    setAvailabilityFrom('');
+    setAvailabilityUntil('');
+
+    await loadMatchSchedule(selectedScheduleMatch.id);
+
+    setScheduleMessage('Disponibilidad registrada correctamente.');
+  } catch (error) {
+    console.error('Add availability failed:', error);
+    setScheduleError(error.message);
+  } finally {
+    setScheduleActionLoading(false);
+  }
+}
+
   function getSchedulePlayerName(telegramId) {
   const player = tournamentDrawData?.profiles?.find(
     (item) =>
@@ -2197,6 +2258,32 @@ return (
             {getSchedulePlayerName(selectedScheduleMatch.player2_telegram_id)}
           </strong>
         </p>
+        <h3>REGISTRAR MI DISPONIBILIDAD</h3>
+
+<label>Disponible desde</label>
+<input
+  type="datetime-local"
+  value={availabilityFrom}
+  onChange={(event) => setAvailabilityFrom(event.target.value)}
+/>
+
+<label>Disponible hasta</label>
+<input
+  type="datetime-local"
+  value={availabilityUntil}
+  onChange={(event) => setAvailabilityUntil(event.target.value)}
+/>
+
+<button
+  type="button"
+  className="secondary-button"
+  disabled={scheduleActionLoading}
+  onClick={handleAddAvailability}
+>
+  {scheduleActionLoading
+    ? 'GUARDANDO...'
+    : 'AÑADIR DISPONIBILIDAD'}
+</button>
 
         {scheduleLoading && (
           <p>Consultando disponibilidad y horarios...</p>
