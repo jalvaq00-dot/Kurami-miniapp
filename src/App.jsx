@@ -1352,6 +1352,49 @@ async function handleAddAvailability() {
     setScheduleActionLoading(false);
   }
 }
+  async function handleScheduleDecision(action, scheduleId) {
+  if (!selectedScheduleMatch || !scheduleId) return;
+
+  setScheduleActionLoading(true);
+  setScheduleError('');
+  setScheduleMessage('');
+
+  try {
+    const response = await fetch('/api/tournament-scheduling', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        initData: tg?.initData,
+        action,
+        matchId: selectedScheduleMatch.id,
+        scheduleId
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        result.error || 'No se pudo responder a la propuesta.'
+      );
+    }
+
+    await loadMatchSchedule(selectedScheduleMatch.id);
+
+    setScheduleMessage(
+      action === 'accept_schedule'
+        ? 'Has aceptado la propuesta de horario.'
+        : 'Has rechazado la propuesta de horario.'
+    );
+  } catch (error) {
+    console.error('Schedule decision failed:', error);
+    setScheduleError(error.message);
+  } finally {
+    setScheduleActionLoading(false);
+  }
+}
 
   function getSchedulePlayerName(telegramId) {
   const player = tournamentDrawData?.profiles?.find(
