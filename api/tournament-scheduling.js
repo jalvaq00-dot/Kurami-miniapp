@@ -206,7 +206,28 @@ staffReason
         error: 'Match access required'
       });
     }
-  
+      const { data: tournament, error: tournamentError } = await supabase
+      .from('tournaments')
+      .select('id, name, status, current_round')
+      .eq('id', match.tournament_id)
+      .single();
+
+    if (tournamentError || !tournament) {
+      return res.status(404).json({
+        error: 'Tournament not found'
+      });
+    }
+
+    const { data: round, error: roundError } = await supabase
+      .from('tournament_rounds')
+      .select('*')
+      .eq('tournament_id', match.tournament_id)
+      .eq('round_number', match.round_number)
+      .maybeSingle();
+
+        if (roundError) {
+      throw roundError;
+    }
    
 if (action === 'staff_set_schedule') {
   if (!isStaff) {
@@ -260,8 +281,6 @@ if (action === 'staff_set_schedule') {
   });
 }
 
-    
-  
 if (action === 'accept_schedule') {
   if (!isPlayer) {
     return res.status(403).json({
@@ -283,7 +302,7 @@ if (action === 'accept_schedule') {
       .eq('telegram_id', userId)
       .maybeSingle();
 
-    if (registrationError) {
+  if (registrationError) {
     console.error('Registration lookup error:', registrationError);
 
     return res.status(500).json({
@@ -297,29 +316,83 @@ if (action === 'accept_schedule') {
     });
   }
 
-    const { data: tournament, error: tournamentError } = await supabase
-      .from('tournaments')
-      .select('id, name, status, current_round')
-      .eq('id', match.tournament_id)
-      .single();
+  const { data: result, error: acceptError } =
+    await supabase.rpc('accept_tournament_match_schedule', {
+      p_match_id: matchId,
+      p_schedule_id: scheduleId,
+      p_actor_id: userId
+    });
 
-    if (tournamentError || !tournament) {
-      return res.status(404).json({
-        error: 'Tournament not found'
-      });
-    }
+  if (acceptError) {
+    console.error('Schedule acceptance error:', acceptError);
 
-    const { data: round, error: roundError } = await supabase
-      .from('tournament_rounds')
-      .select('*')
+    return res.status(400).json({
+      error: acceptError.message || 'Could not accept schedule'
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    result
+  });
+}
+    
+if (action === 'reject_schedule') {
+  if (!isPlayer) {
+    return res.status(403).json({
+      error: 'Only match participants can reject a schedule'
+    });
+  }
+
+  if (!validUUID(scheduleId)) {
+    return res.status(400).json({
+      error: 'Invalid schedule ID'
+    });
+  }
+
+  const { data: registration, error: registrationError } =
+    await supabase
+      .from('tournament_registrations')
+      .select('status')
       .eq('tournament_id', match.tournament_id)
-      .eq('round_number', match.round_number)
+      .eq('telegram_id', userId)
       .maybeSingle();
 
-        if (roundError) {
-      throw roundError;
-    }
+  if (registrationError) {
+    console.error('Registration lookup error:', registrationError);
+
+    return res.status(500).json({
+      error: 'Could not verify registration'
+    });
   }
+
+  if (!registration || registration.status !== 'approved') {
+    return res.status(403).json({
+      error: 'Approved registration required'
+    });
+  }
+
+  const { data: result, error: rejectError } =
+    await supabase.rpc('reject_tournament_match_schedule', {
+      p_match_id: matchId,
+      p_schedule_id: scheduleId,
+      p_actor_id: userId
+    });
+
+  if (rejectError) {
+    console.error('Schedule rejection error:', rejectError);
+
+    return res.status(400).json({
+      error: rejectError.message || 'Could not reject schedule'
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    result
+  });
+}
+
 
   if (action === 'get_schedule_data') {
   const [
