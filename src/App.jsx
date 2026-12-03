@@ -2378,6 +2378,37 @@ return (
                 </article>
               ))
             )}
+            <h3>HORARIOS COINCIDENTES</h3>
+
+{commonScheduleSlots.length === 0 ? (
+  <p>No hay horarios coincidentes disponibles.</p>
+) : (
+  commonScheduleSlots.map((slot, index) => (
+    <article key={slot.start || slot.slot_start || index}>
+      <p>
+        {new Date(
+          slot.start || slot.slot_start
+        ).toLocaleString('es-ES')}
+      </p>
+
+      <button
+        type="button"
+        className={
+          selectedCommonSlot === (slot.start || slot.slot_start)
+            ? 'primary-button'
+            : 'secondary-button'
+        }
+        onClick={() =>
+          setSelectedCommonSlot(slot.start || slot.slot_start)
+        }
+      >
+        {selectedCommonSlot === (slot.start || slot.slot_start)
+          ? 'HORARIO SELECCIONADO'
+          : 'SELECCIONAR HORARIO'}
+      </button>
+    </article>
+  ))
+)}
 
             <h3>HORARIOS PROPUESTOS</h3>
 
