@@ -2060,6 +2060,52 @@ async function handleAddAvailability() {
       </button>
     )
   )}
+            
+{['admin', 'staff'].includes(profile?.role) &&
+  Number(tournament.current_round || 0) > 0 &&
+  ['planned', 'in_progress'].includes(tournament.status) && (
+    <div className="round-management">
+
+      <label>
+        DURACIÓN DE LA RONDA {tournament.current_round} (DÍAS)
+      </label>
+
+      <input
+        type="number"
+        min="1"
+        max="30"
+        step="1"
+        value={roundDurationDays[tournament.id] ?? ''}
+        onChange={(event) => {
+          setRoundDurationDays((previous) => ({
+            ...previous,
+            [tournament.id]: event.target.value
+          }));
+          setRoundError('');
+        }}
+        placeholder="Introduce los días"
+        disabled={openingRound === tournament.id}
+      />
+
+      <button
+        type="button"
+        className="primary-button"
+        disabled={openingRound === tournament.id}
+        onClick={() =>
+          handleStartTournamentRound(
+            tournament,
+            Number(tournament.current_round)
+          )
+        }
+      >
+        {openingRound === tournament.id
+          ? 'ABRIENDO RONDA...'
+          : 'ABRIR RONDA'}
+      </button>
+
+    </div>
+  )}
+
 {profile?.role === 'player' &&
  ['planned', 'in_progress'].includes(tournament.status) &&
   Number(tournament.current_round || 0) > 0 &&
