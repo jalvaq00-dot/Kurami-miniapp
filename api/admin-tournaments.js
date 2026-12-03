@@ -66,15 +66,17 @@ export default async function handler(req, res) {
       });
     }
 
-    const {
-      initData,
-      action,
-      tournament,
-      tournamentId,
-      registrationId,
-            decision,
-      confirmationText
-    } = req.body || {};
+   const {
+  initData,
+  action,
+  tournament,
+  tournamentId,
+  registrationId,
+  decision,
+  confirmationText,
+  roundNumber,
+  durationDays
+} = req.body || {};
 
     if (typeof initData !== 'string' || initData.length > 10000) {
       return res.status(400).json({ error: 'Invalid Telegram data' });
@@ -152,6 +154,51 @@ if (
 const validTournamentId =
   typeof tournamentId === 'string' &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tournamentId);
+
+if (action === 'start_tournament_round') {
+  if (!['admin', 'staff'].includes(operator.role)) {
+    return res.status(403).json({
+      error: 'Administrator or staff access required'
+    });
+  }
+
+  const parsedRoundNumber = Number(roundNumber);
+  const parsedDurationDays = Number(durationDays);
+
+  if (
+    !validTournamentId ||
+    !Number.isInteger(parsedRoundNumber) ||
+    parsedRoundNumber < 1 ||
+    !Number.isInteger(parsedDurationDays) ||
+    parsedDurationDays < 1 ||
+    parsedDurationDays > 30
+  ) {
+    return res.status(400).json({
+      error: 'Invalid tournament, round or duration'
+    });
+  }
+
+  const { data: openedRound, error: openError } =
+    await supabase.rpc('start_tournament_round', {
+      p_tournament_id: tournamentId,
+      p_round_number: parsedRoundNumber,
+      p_duration_days: parsedDurationDays,
+      p_actor_id: user.id
+    });
+
+  if (openError) {
+    console.error('Round activation error:', openError);
+
+    return res.status(400).json({
+      error: openError.message || 'Could not open tournament round'
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    round: openedRound
+  });
+}
 
 // CANCELAR TORNEO: ADMIN Y STAFF
 if (action === 'cancel_tournament') {
