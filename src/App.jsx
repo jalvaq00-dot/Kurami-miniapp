@@ -1299,6 +1299,59 @@ async function handleAddAvailability() {
     setScheduleActionLoading(false);
   }
 }
+  async function handleCreateScheduleProposal() {
+  if (!selectedScheduleMatch || !selectedCommonSlot) {
+    setScheduleError('Primero debes seleccionar un horario coincidente.');
+    return;
+  }
+
+  const startTime = Date.parse(selectedCommonSlot);
+
+  if (!Number.isFinite(startTime) || startTime <= Date.now()) {
+    setScheduleError('El horario seleccionado no es válido o ya ha pasado.');
+    return;
+  }
+
+  const slotStart = new Date(startTime).toISOString();
+  const slotEnd = new Date(startTime + 2 * 60 * 60 * 1000).toISOString();
+
+  setScheduleActionLoading(true);
+  setScheduleError('');
+  setScheduleMessage('');
+
+  try {
+    const response = await fetch('/api/tournament-scheduling', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        initData: tg?.initData,
+        action: 'create_schedule_proposal',
+        matchId: selectedScheduleMatch.id,
+        slotStart,
+        slotEnd
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        result.error || 'No se pudo enviar la propuesta de horario.'
+      );
+    }
+
+    setSelectedCommonSlot(null);
+    await loadMatchSchedule(selectedScheduleMatch.id);
+    setScheduleMessage('Propuesta de horario enviada correctamente.');
+  } catch (error) {
+    console.error('Create schedule proposal failed:', error);
+    setScheduleError(error.message);
+  } finally {
+    setScheduleActionLoading(false);
+  }
+}
 
   function getSchedulePlayerName(telegramId) {
   const player = tournamentDrawData?.profiles?.find(
