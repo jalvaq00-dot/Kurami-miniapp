@@ -199,6 +199,47 @@ if (action === 'start_tournament_round') {
     round: openedRound
   });
 }
+    
+if (action === 'complete_tournament_round') {
+  if (!['admin', 'staff'].includes(operator.role)) {
+    return res.status(403).json({
+      error: 'Administrator or staff access required'
+    });
+  }
+
+  const parsedRoundNumber = Number(roundNumber);
+
+  if (
+    !validTournamentId ||
+    !Number.isInteger(parsedRoundNumber) ||
+    parsedRoundNumber < 1
+  ) {
+    return res.status(400).json({
+      error: 'Invalid tournament or round'
+    });
+  }
+
+  const { data: completedRound, error: completeError } =
+    await supabase.rpc('complete_tournament_round', {
+      p_tournament_id: tournamentId,
+      p_round_number: parsedRoundNumber,
+      p_actor_id: user.id
+    });
+
+  if (completeError) {
+    console.error('Round completion error:', completeError);
+
+    return res.status(400).json({
+      error: completeError.message || 'Could not complete tournament round'
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    round: completedRound
+  });
+}
+
 
 // CANCELAR TORNEO: ADMIN Y STAFF
 if (action === 'cancel_tournament') {
