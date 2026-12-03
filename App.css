@@ -1606,3 +1606,59 @@ footer {
     box-shadow: 0 0 22px rgba(168, 85, 247, 0.45);
   }
 }
+/* KURAMI - VENTANA DE GESTIÓN DE HORARIOS */
+
+.tournament-draw-modal {
+  color: #f5f5fa;
+  background: linear-gradient(160deg, #211b32, #11111d);
+}
+
+.tournament-draw-modal .admin-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.tournament-draw-modal .admin-modal-header h2 {
+  margin: 0;
+  color: #d2b7ff;
+  font-family: var(--font-display);
+  font-size: 27px;
+}
+
+.tournament-draw-modal .admin-modal-content {
+  color: #f5f5fa;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.tournament-draw-modal .admin-modal-content h3 {
+  margin-top: 22px;
+  color: #c4aaff;
+  font-family: var(--font-display);
+  font-size: 19px;
+}
+
+.tournament-draw-modal .admin-modal-content p,
+.tournament-draw-modal .admin-modal-content strong {
+  color: #f5f5fa;
+}
+
+.tournament-draw-modal .admin-modal-content article {
+  margin: 10px 0;
+  padding: 12px;
+  border: 1px solid rgba(167, 122, 255, 0.25);
+  border-radius: 10px;
+  background: rgba(167, 122, 255, 0.07);
+}
+
+.tournament-draw-modal .modal-close-button {
+  color: #fff;
+  background: #302442;
+  border: 1px solid #59417e;
+  border-radius: 8px;
+  font-size: 22px;
+  cursor: pointer;
+}
