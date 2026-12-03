@@ -1251,6 +1251,54 @@ async function handleAddAvailability() {
     setScheduleActionLoading(false);
   }
 }
+  async function handleFindCommonAvailability() {
+  if (!selectedScheduleMatch) return;
+
+  setScheduleActionLoading(true);
+  setScheduleError('');
+  setScheduleMessage('');
+  setCommonScheduleSlots([]);
+  setSelectedCommonSlot(null);
+
+  try {
+    const response = await fetch('/api/tournament-scheduling', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        initData: tg?.initData,
+        action: 'find_common_availability',
+        matchId: selectedScheduleMatch.id
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        result.error || 'No se pudieron buscar horarios coincidentes.'
+      );
+    }
+
+    setCommonScheduleSlots(result.commonSlots || []);
+
+    if (!result.commonSlots?.length) {
+      setScheduleMessage(
+        'Todavía no hay horarios coincidentes entre ambos jugadores.'
+      );
+    } else {
+      setScheduleMessage(
+        `Se han encontrado ${result.commonSlots.length} horarios coincidentes.`
+      );
+    }
+  } catch (error) {
+    console.error('Find common availability failed:', error);
+    setScheduleError(error.message);
+  } finally {
+    setScheduleActionLoading(false);
+  }
+}
 
   function getSchedulePlayerName(telegramId) {
   const player = tournamentDrawData?.profiles?.find(
