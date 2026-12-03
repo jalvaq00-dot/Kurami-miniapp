@@ -2769,8 +2769,9 @@ return (
                       Ver ficha completa
                     </button>
                   </div>
-                              </article>
-              ))}
+                 </article>
+              );
+            })}
           </div>
         )}
 
