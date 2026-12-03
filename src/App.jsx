@@ -146,6 +146,10 @@ const [registeringTournament, setRegisteringTournament] = useState('');
 const [drawMessage, setDrawMessage] = useState('');
 const [drawError, setDrawError] = useState('');
 const [registrationMessage, setRegistrationMessage] = useState('');
+  const [roundDurationDays, setRoundDurationDays] = useState({});
+const [openingRound, setOpeningRound] = useState(null);
+const [roundMessage, setRoundMessage] = useState('');
+const [roundError, setRoundError] = useState('');
   // Mantenimiento de torneos
 const [maintenanceTarget, setMaintenanceTarget] = useState(null);
 const [maintenanceConfirmText, setMaintenanceConfirmText] = useState('');
@@ -1051,6 +1055,79 @@ async function handleGenerateDraw(tournament) {
     setGeneratingDraw(null);
   }
 }
+  
+async function handleStartTournamentRound(tournament, roundNumber) {
+  const durationDays = Number(roundDurationDays[tournament.id]);
+
+  if (
+    !Number.isInteger(durationDays) ||
+    durationDays < 1 ||
+    durationDays > 30
+  ) {
+    setRoundError('Introduce una duración entre 1 y 30 días.');
+    setRoundMessage('');
+    return;
+  }
+
+  const confirmed = window.confirm(
+    `¿Abrir la ronda ${roundNumber} de "${tournament.name}"?\n\n` +
+    `Duración establecida: ${durationDays} día(s).`
+  );
+
+  if (!confirmed) return;
+
+  setOpeningRound(tournament.id);
+  setRoundError('');
+  setRoundMessage('');
+
+  try {
+    const response = await fetch('/api/admin-tournaments', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        initData: tg?.initData,
+        action: 'start_tournament_round',
+        tournamentId: tournament.id,
+        roundNumber,
+        durationDays
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        result.error || 'No se pudo abrir la ronda.'
+      );
+    }
+
+    setTournaments((previous) =>
+      previous.map((item) =>
+        item.id === tournament.id
+          ? { ...item, status: 'in_progress' }
+          : item
+      )
+    );
+
+    setRoundMessage(
+      `Ronda ${roundNumber} abierta correctamente. Plazo: ${durationDays} día(s).`
+    );
+
+    setRoundDurationDays((previous) => ({
+      ...previous,
+      [tournament.id]: ''
+    }));
+
+  } catch (error) {
+    console.error('Round activation failed:', error);
+    setRoundError(error.message);
+  } finally {
+    setOpeningRound(null);
+  }
+}
+
 
 async function handleViewTournamentDraw(tournament) {
   setSelectedDrawTournament(tournament);
