@@ -126,6 +126,7 @@ const [drawLoading, setDrawLoading] = useState(false);
 const [drawViewError, setDrawViewError] = useState('');
   const [matchScheduleData, setMatchScheduleData] = useState(null);
 const [scheduleLoading, setScheduleLoading] = useState(false);
+  const [selectedScheduleMatch, setSelectedScheduleMatch] = useState(null);
 const [scheduleError, setScheduleError] = useState('');
 const [scheduleMessage, setScheduleMessage] = useState('');
 const [scheduleActionLoading, setScheduleActionLoading] = useState(false);
@@ -2152,6 +2153,106 @@ return (
           {drawViewError}
         </p>
       )}
+      {selectedScheduleMatch && (
+  <div className="admin-modal-overlay">
+    <section className="admin-modal tournament-draw-modal">
+      <div className="admin-modal-header">
+        <h2>GESTIÓN DE HORARIO</h2>
+
+        <button
+          type="button"
+          className="modal-close-button"
+          onClick={() => {
+            setSelectedScheduleMatch(null);
+            setMatchScheduleData(null);
+            setScheduleError('');
+            setScheduleMessage('');
+          }}
+        >
+          ×
+        </button>
+      </div>
+
+      <div className="admin-modal-content">
+        <p>
+          <strong>
+            {getPlayerName(selectedScheduleMatch.player1_telegram_id)}
+          </strong>
+          {' VS '}
+          <strong>
+            {getPlayerName(selectedScheduleMatch.player2_telegram_id)}
+          </strong>
+        </p>
+
+        {scheduleLoading && (
+          <p>Consultando disponibilidad y horarios...</p>
+        )}
+
+        {scheduleError && (
+          <p className="form-error">{scheduleError}</p>
+        )}
+
+        {scheduleMessage && (
+          <p>{scheduleMessage}</p>
+        )}
+
+        {matchScheduleData && (
+          <>
+            <h3>DISPONIBILIDAD DE LOS JUGADORES</h3>
+
+            {matchScheduleData.availability.length === 0 ? (
+              <p>Todavía no hay disponibilidades registradas.</p>
+            ) : (
+              matchScheduleData.availability.map((item) => (
+                <article key={item.id}>
+                  <p>
+                    <strong>
+                      {getPlayerName(item.telegram_id)}
+                    </strong>
+                  </p>
+                  <p>
+                    Desde: {new Date(item.available_from).toLocaleString('es-ES')}
+                  </p>
+                  <p>
+                    Hasta: {new Date(item.available_until).toLocaleString('es-ES')}
+                  </p>
+                </article>
+              ))
+            )}
+
+            <h3>HORARIOS PROPUESTOS</h3>
+
+            {matchScheduleData.schedules.length === 0 ? (
+              <p>Todavía no hay horarios propuestos.</p>
+            ) : (
+              matchScheduleData.schedules.map((item) => (
+                <article key={item.id}>
+                  <p>
+                    <strong>
+                      {new Date(item.slot_start).toLocaleString('es-ES')}
+                    </strong>
+                  </p>
+                  <p>
+                    Estado: {item.status}
+                  </p>
+                </article>
+              ))
+            )}
+          </>
+        )}
+
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={scheduleLoading}
+          onClick={() => loadMatchSchedule(selectedScheduleMatch.id)}
+        >
+          ACTUALIZAR INFORMACIÓN
+        </button>
+      </div>
+    </section>
+  </div>
+)}
 
       {tournamentDrawData && (
         <>
@@ -2263,6 +2364,16 @@ return (
                               ? 'RESUELTO POR JUEZ'
                               : 'PENDIENTE'}
                     </small>
+                   <button
+  type="button"
+  className="secondary-button"
+  onClick={() => {
+    setSelectedScheduleMatch(match);
+    loadMatchSchedule(match.id);
+  }}
+>
+  GESTIONAR HORARIO
+</button>
                   </article>
                 ))}
 
