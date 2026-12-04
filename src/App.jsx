@@ -2776,6 +2776,21 @@ return (
             )}
           </>
         )}
+                {selectedScheduleMatch.status === 'scheduled' &&
+          matchScheduleData?.schedules?.some(
+            (item) => item.status === 'confirmed'
+          ) && (
+            <button
+              type="button"
+              className="primary-button"
+              disabled={scheduleActionLoading}
+              onClick={handleStartMatch}
+            >
+              {scheduleActionLoading
+                ? 'INICIANDO...'
+                : 'INICIAR PARTIDA'}
+            </button>
+          )}
 
         <button
           type="button"
