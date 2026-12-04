@@ -2125,8 +2125,11 @@ async function handleAddAvailability() {
 {['admin', 'staff'].includes(profile?.role) &&
   Number(tournament.current_round || 0) > 0 &&
   ['planned', 'in_progress'].includes(tournament.status) && (
-    <div className="round-management">
+    
+<div className="round-management">
 
+  {tournament.status === 'planned' && (
+    <>
       <label>
         DURACIÓN DE LA RONDA {tournament.current_round} (DÍAS)
       </label>
@@ -2163,9 +2166,30 @@ async function handleAddAvailability() {
           ? 'ABRIENDO RONDA...'
           : 'ABRIR RONDA'}
       </button>
-
-    </div>
+    </>
   )}
+
+  {tournament.status === 'in_progress' && (
+    <button
+      type="button"
+      className="secondary-button"
+      disabled={closingRound === tournament.id}
+      onClick={() =>
+        handleCompleteTournamentRound(
+          tournament,
+          Number(tournament.current_round)
+        )
+      }
+    >
+      {closingRound === tournament.id
+        ? 'CERRANDO RONDA...'
+        : 'CERRAR RONDA'}
+    </button>
+  )}
+
+</div>
+)}
+
 
 {['player', 'admin', 'staff'].includes(profile?.role) &&
  ['planned', 'in_progress'].includes(tournament.status) &&
