@@ -68,7 +68,7 @@ export default async function handler(req, res) {
       });
     }
 
-    const { initData, tournamentId, matchId } = req.body || {};
+const { initData, tournamentId, matchId, action } = req.body || {};
 
 const hasTournamentId = typeof tournamentId === 'string';
 const hasMatchId = typeof matchId === 'string';
@@ -117,6 +117,34 @@ if (
     }
     // Resolver el torneo a partir del enfrentamiento, si corresponde.
 let resolvedTournamentId = tournamentId || null;
+
+    // Iniciar un enfrentamiento con horario confirmado.
+if (action === 'start_match') {
+  if (!matchId) {
+    return res.status(400).json({
+      error: 'Match ID required'
+    });
+  }
+
+  const { data: startedMatch, error: startError } =
+    await supabase.rpc('start_tournament_match', {
+      p_match_id: matchId,
+      p_actor_id: user.id
+    });
+
+  if (startError) {
+    console.error('Start match error:', startError);
+
+    return res.status(400).json({
+      error: startError.message || 'Could not start match'
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    match: startedMatch
+  });
+}
 
 if (matchId) {
   const { data: requestedMatch, error: requestedMatchError } =
