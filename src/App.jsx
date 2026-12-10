@@ -2897,6 +2897,56 @@ return (
                 : 'INICIAR PARTIDA'}
             </button>
           )}
+        {selectedScheduleMatch.status === 'in_progress' &&
+  ['pending', 'awaiting_confirmation', 'disputed'].includes(
+    selectedScheduleMatch.result_status
+  ) && (
+    <div className="match-result-form">
+      <h3>REGISTRAR RESULTADO</h3>
+
+      <p>
+        {getSchedulePlayerName(selectedScheduleMatch.player1_telegram_id)}
+      </p>
+      <input
+        type="number"
+        min="0"
+        max="3"
+        value={resultPlayer1Score}
+        onChange={(event) => setResultPlayer1Score(event.target.value)}
+        placeholder="Victorias del jugador 1"
+      />
+
+      <p>
+        {getSchedulePlayerName(selectedScheduleMatch.player2_telegram_id)}
+      </p>
+      <input
+        type="number"
+        min="0"
+        max="3"
+        value={resultPlayer2Score}
+        onChange={(event) => setResultPlayer2Score(event.target.value)}
+        placeholder="Victorias del jugador 2"
+      />
+
+      <button
+        type="button"
+        disabled={resultSubmitting}
+        onClick={() => handleSubmitMatchResult(false)}
+      >
+        ENVIAR RESULTADO
+      </button>
+
+      {['admin', 'staff'].includes(profile?.role) && (
+        <button
+          type="button"
+          disabled={resultSubmitting}
+          onClick={() => handleSubmitMatchResult(true)}
+        >
+          DECIDIR COMO JUEZ
+        </button>
+      )}
+    </div>
+  )}
 
         <button
           type="button"
