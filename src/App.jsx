@@ -151,6 +151,9 @@ const [openingRound, setOpeningRound] = useState(null);
 const [roundMessage, setRoundMessage] = useState('');
 const [roundError, setRoundError] = useState('');
   const [closingRound, setClosingRound] = useState(null);
+  const [resultPlayer1Score, setResultPlayer1Score] = useState('');
+const [resultPlayer2Score, setResultPlayer2Score] = useState('');
+const [resultSubmitting, setResultSubmitting] = useState(false);
   // Mantenimiento de torneos
 const [maintenanceTarget, setMaintenanceTarget] = useState(null);
 const [maintenanceConfirmText, setMaintenanceConfirmText] = useState('');
