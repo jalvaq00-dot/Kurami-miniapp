@@ -3021,62 +3021,7 @@ return (
                               ? 'RESUELTO POR JUEZ'
                               : 'PENDIENTE'}
                     </small>
-                   {selectedScheduleMatch.status === 'in_progress' &&
-  ['pending', 'awaiting_confirmation', 'disputed'].includes(
-    selectedScheduleMatch.result_status
-  ) && (
-    <div className="match-result-form">
-      <h3>REGISTRAR RESULTADO</h3>
 
-      <p>
-        {getSchedulePlayerName(selectedScheduleMatch.player1_telegram_id)}
-      </p>
-
-      <input
-        type="number"
-        min="0"
-        max="3"
-        step="1"
-        value={resultPlayer1Score}
-        onChange={event => setResultPlayer1Score(event.target.value)}
-        placeholder="Marcador jugador 1"
-      />
-
-      <p>
-        {getSchedulePlayerName(selectedScheduleMatch.player2_telegram_id)}
-      </p>
-
-      <input
-        type="number"
-        min="0"
-        max="3"
-        step="1"
-        value={resultPlayer2Score}
-        onChange={event => setResultPlayer2Score(event.target.value)}
-        placeholder="Marcador jugador 2"
-      />
-
-      <button
-        type="button"
-        className="primary-button"
-        disabled={resultSubmitting}
-        onClick={() => handleSubmitMatchResult(false)}
-      >
-        {resultSubmitting ? 'ENVIANDO...' : 'ENVIAR RESULTADO'}
-      </button>
-
-      {['admin', 'staff'].includes(profile?.role) && (
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={resultSubmitting}
-          onClick={() => handleSubmitMatchResult(true)}
-        >
-          RESOLVER RESULTADO COMO STAFF
-        </button>
-      )}
-    </div>
-)}
                    <button
   type="button"
   className="secondary-button"
