@@ -68,7 +68,14 @@ export default async function handler(req, res) {
       });
     }
 
-const { initData, tournamentId, matchId, action } = req.body || {};
+const {
+  initData,
+  tournamentId,
+  matchId,
+  action,
+  player1Score,
+  player2Score
+} = req.body || {};
 
 const hasTournamentId = typeof tournamentId === 'string';
 const hasMatchId = typeof matchId === 'string';
@@ -115,6 +122,58 @@ if (
         error: 'Profile not found'
       });
     }
+    // Registrar el resultado enviado por un jugador.
+if (action === 'submit_result' || action === 'judge_result') {
+  if (
+    !matchId ||
+    !Number.isInteger(player1Score) ||
+    !Number.isInteger(player2Score) ||
+    player1Score < 0 ||
+    player1Score > 3 ||
+    player2Score < 0 ||
+    player2Score > 3
+  ) {
+    return res.status(400).json({
+      error: 'Invalid match result data'
+    });
+  }
+
+  // Solo admin y staff pueden resolver resultados.
+  if (
+    action === 'judge_result' &&
+    !['admin', 'staff'].includes(profile.role)
+  ) {
+    return res.status(403).json({
+      error: 'Administrator or staff access required'
+    });
+  }
+
+  const functionName =
+    action === 'judge_result'
+      ? 'judge_tournament_match_result'
+      : 'submit_tournament_match_result';
+
+  const { data: result, error: resultError } =
+    await supabase.rpc(functionName, {
+      p_match_id: matchId,
+      p_actor_id: user.id,
+      p_player1_score: player1Score,
+      p_player2_score: player2Score
+    });
+
+  if (resultError) {
+    console.error('Match result submission error:', resultError);
+
+    return res.status(400).json({
+      error: resultError.message || 'Could not submit match result'
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    result
+  });
+}
     // Resolver el torneo a partir del enfrentamiento, si corresponde.
 let resolvedTournamentId = tournamentId || null;
 
