@@ -1251,6 +1251,109 @@ async function loadMatchSchedule(matchId) {
     setScheduleLoading(false);
   }
 }
+  async function handleSubmitMatchResult(judge = false) {
+  if (!selectedScheduleMatch) return;
+
+  const score1 = Number(resultPlayer1Score);
+  const score2 = Number(resultPlayer2Score);
+
+  if (
+    resultPlayer1Score === '' ||
+    resultPlayer2Score === '' ||
+    !Number.isInteger(score1) ||
+    !Number.isInteger(score2) ||
+    score1 < 0 ||
+    score1 > 3 ||
+    score2 < 0 ||
+    score2 > 3 ||
+    score1 === score2
+  ) {
+    setScheduleError('Introduce un resultado válido.');
+    return;
+  }
+
+  const confirmed = window.confirm(
+    judge
+      ? '¿Confirmar la resolución administrativa de este resultado?'
+      : '¿Enviar este resultado para que lo confirme el rival?'
+  );
+
+  if (!confirmed) return;
+
+  setResultSubmitting(true);
+  setScheduleError('');
+  setScheduleMessage('');
+
+  try {
+    const response = await fetch('/api/tournament-matches', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        initData: tg?.initData,
+        action: judge ? 'judge_result' : 'submit_result',
+        matchId: selectedScheduleMatch.id,
+        player1Score: score1,
+        player2Score: score2
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || 'No se pudo enviar el resultado.');
+    }
+
+    const result = data.result;
+    const finalized = ['confirmed', 'judge_decided'].includes(result.status);
+
+    const updatedFields = finalized
+      ? {
+          status: 'completed',
+          result_status: result.status,
+          player1_score: score1,
+          player2_score: score2,
+          winner_telegram_id: result.winner_telegram_id,
+          completed_at: new Date().toISOString()
+        }
+      : {
+          result_status: result.status
+        };
+
+    setSelectedScheduleMatch(previous => ({
+      ...previous,
+      ...updatedFields
+    }));
+
+    setTournamentDrawData(previous => ({
+      ...previous,
+      matches: (previous?.matches || []).map(match =>
+        match.id === selectedScheduleMatch.id
+          ? { ...match, ...updatedFields }
+          : match
+      )
+    }));
+
+    setResultPlayer1Score('');
+    setResultPlayer2Score('');
+
+    if (result.status === 'awaiting_confirmation') {
+      setScheduleMessage('Resultado enviado. Está pendiente de confirmación del rival.');
+    } else if (result.status === 'disputed') {
+      setScheduleMessage('Los resultados no coinciden. El staff deberá resolver la disputa.');
+    } else if (result.status === 'confirmed') {
+      setScheduleMessage('¡Resultado confirmado por ambos jugadores!');
+    } else if (result.status === 'judge_decided') {
+      setScheduleMessage('Resultado resuelto por administración.');
+    }
+  } catch (error) {
+    console.error('Match result submission failed:', error);
+    setScheduleError(error.message);
+  } finally {
+    setResultSubmitting(false);
+  }
+}
 
 async function handleViewIncomingMatch(matchId) {
   setTournamentDrawData(null);
