@@ -290,6 +290,7 @@ async function authenticateWeb(req, res, supabase) {
     linked: false,
     profile: null
   });
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
