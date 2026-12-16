@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from 'react';
+import { supabase } from './supabase';
 
 const sections = [
   { id: 'inicio', icon: '⌂', label: 'Inicio' },
@@ -19,6 +20,13 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
+    // Autenticación web mediante Supabase.
+  const [authMode, setAuthMode] = useState('login');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authMessage, setAuthMessage] = useState('');
+  const [authError, setAuthError] = useState('');
 
   const [players, setPlayers] = useState([]);
   const [playersStatus, setPlayersStatus] = useState('idle');
