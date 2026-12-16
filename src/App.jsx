@@ -61,6 +61,93 @@ const [memberSaveMessage, setMemberSaveMessage] = useState('');
 
   const tg = window.Telegram?.WebApp;
   const isAdmin = profile?.role === 'admin';
+  
+  async function handleWebLogin(event) {
+    event.preventDefault();
+
+    setAuthLoading(true);
+    setAuthError('');
+    setAuthMessage('');
+
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: authEmail.trim(),
+        password: authPassword
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      window.location.reload();
+    } catch (err) {
+      setAuthError(err.message || 'No se pudo iniciar sesión');
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleWebRegister(event) {
+    event.preventDefault();
+
+    setAuthLoading(true);
+    setAuthError('');
+    setAuthMessage('');
+
+    try {
+      const { error } = await supabase.auth.signUp({
+        email: authEmail.trim(),
+        password: authPassword,
+        options: {
+          emailRedirectTo: window.location.origin
+        }
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      setAuthMessage(
+        'Registro recibido. Revisa tu correo para confirmar la cuenta.'
+      );
+    } catch (err) {
+      setAuthError(err.message || 'No se pudo crear la cuenta');
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleWebPasswordRecovery() {
+    setAuthLoading(true);
+    setAuthError('');
+    setAuthMessage('');
+
+    try {
+      if (!authEmail.trim()) {
+        throw new Error('Introduce primero tu correo electrónico');
+      }
+
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        authEmail.trim(),
+        {
+          redirectTo: window.location.origin
+        }
+      );
+
+      if (error) {
+        throw error;
+      }
+
+      setAuthMessage(
+        'Si existe una cuenta con ese correo, recibirás instrucciones para recuperar la contraseña.'
+      );
+    } catch (err) {
+      setAuthError(err.message || 'No se pudo solicitar la recuperación');
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
 
   const navigation = isAdmin
     ? [...sections, { id: 'admin', icon: '🛡️', label: 'Admin' }]
