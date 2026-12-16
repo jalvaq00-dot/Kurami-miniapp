@@ -1807,6 +1807,7 @@ async function handleAddAvailability() {
           </div>
         )}
 
+        
         {status === 'authenticated' && (
           <div>
             <strong>Cuenta verificada</strong>
@@ -1814,7 +1815,127 @@ async function handleAddAvailability() {
               Bienvenido a Kurami.
               {profile?.username ? ` Usuario: @${profile.username}` : ''}
             </p>
-            <p>Rol: {profile.role}</p>
+            <p>Rol: {roleLabels[profile.role] || profile.role}</p>
+          </div>
+        )}
+
+        {status === 'login-required' && (
+          <div className="auth-container">
+            <h2>KURAMI E-SPORTS</h2>
+            <p>AWAKEN THE DRAGON'S SOUL</p>
+
+            <h3>
+              {authMode === 'login'
+                ? 'Iniciar sesión'
+                : authMode === 'register'
+                  ? 'Crear cuenta'
+                  : 'Recuperar contraseña'}
+            </h3>
+
+            <form
+              onSubmit={
+                authMode === 'login'
+                  ? handleWebLogin
+                  : authMode === 'register'
+                    ? handleWebRegister
+                    : (event) => {
+                        event.preventDefault();
+                        handleWebPasswordRecovery();
+                      }
+              }
+            >
+              <label htmlFor="auth-email">Correo electrónico</label>
+              <input
+                id="auth-email"
+                type="email"
+                value={authEmail}
+                onChange={(event) => setAuthEmail(event.target.value)}
+                autoComplete="email"
+                required
+              />
+
+              {authMode !== 'recovery' && (
+                <>
+                  <label htmlFor="auth-password">Contraseña</label>
+                  <input
+                    id="auth-password"
+                    type="password"
+                    value={authPassword}
+                    onChange={(event) => setAuthPassword(event.target.value)}
+                    autoComplete={
+                      authMode === 'login'
+                        ? 'current-password'
+                        : 'new-password'
+                    }
+                    minLength={6}
+                    required
+                  />
+                </>
+              )}
+
+              {authError && (
+                <p role="alert">{authError}</p>
+              )}
+
+              {authMessage && (
+                <p role="status">{authMessage}</p>
+              )}
+
+              <button type="submit" disabled={authLoading}>
+                {authLoading
+                  ? 'PROCESANDO...'
+                  : authMode === 'login'
+                    ? 'INICIAR SESIÓN'
+                    : authMode === 'register'
+                      ? 'CREAR CUENTA'
+                      : 'ENVIAR RECUPERACIÓN'}
+              </button>
+            </form>
+
+            <div className="auth-options">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('login');
+                  setAuthError('');
+                  setAuthMessage('');
+                }}
+              >
+                Iniciar sesión
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('register');
+                  setAuthError('');
+                  setAuthMessage('');
+                }}
+              >
+                Crear cuenta
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('recovery');
+                  setAuthError('');
+                  setAuthMessage('');
+                }}
+              >
+                ¿Has olvidado tu contraseña?
+              </button>
+            </div>
+          </div>
+        )}
+
+        {status === 'profile-required' && (
+          <div>
+            <strong>Cuenta todavía sin perfil de jugador</strong>
+            <p>
+              Tu cuenta está autenticada, pero todavía no tiene
+              un perfil competitivo de Kurami.
+            </p>
           </div>
         )}
 
@@ -1834,6 +1955,7 @@ async function handleAddAvailability() {
             </button>
           </div>
         )}
+
       </section>
 
       {active === 'inicio' && (
