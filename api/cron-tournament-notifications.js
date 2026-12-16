@@ -53,7 +53,7 @@ export default async function handler(req, res) {
     
 const { data: generatedCount, error: generationError } =
   await supabase.rpc(
-    'generate_tournament_round_deadline_notifications'
+    'generate_tournament_round_deadline_notifications_by_player'
   );
 
 if (generationError) {
