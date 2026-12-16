@@ -148,6 +148,7 @@ async function authenticateTelegram(req, res, supabase) {
   });
 }
 
+
 async function authenticateWeb(req, res, supabase) {
   const authorization = req.headers.authorization || '';
   const match = authorization.match(/^Bearer\s+(.+)$/i);
@@ -169,8 +170,8 @@ async function authenticateWeb(req, res, supabase) {
 
   const authUserId = authData.user.id;
 
-  // Primero buscamos el perfil asociado directamente
-  // a la cuenta de Supabase Auth.
+  // Buscar primero el perfil creado automáticamente
+  // mediante el trigger de Supabase Auth.
   const { data: directProfile, error: directError } = await supabase
     .from('profiles')
     .select(PROFILE_FIELDS)
@@ -194,8 +195,8 @@ async function authenticateWeb(req, res, supabase) {
     });
   }
 
-  // Compatibilidad con los enlaces de cuentas existentes.
-  const { data: link, error: linkError } = await supabase
+  // Compatibilidad con vinculaciones anteriores.
+   const { data: link, error: linkError } = await supabase
     .from('account_links')
     .select('telegram_id')
     .eq('user_id', authUserId)
@@ -209,39 +210,86 @@ async function authenticateWeb(req, res, supabase) {
     });
   }
 
-  if (!link) {
+  if (link) {
+    const { data: linkedProfile, error: profileError } = await supabase
+      .from('profiles')
+      .select(PROFILE_FIELDS)
+      .eq('telegram_id', link.telegram_id)
+      .maybeSingle();
+
+    if (profileError || !linkedProfile) {
+      console.error(
+        'Linked profile lookup failed:',
+        profileError?.message
+      );
+
+      return res.status(500).json({
+        error: 'Could not load linked profile'
+      });
+    }
+
+    const { data: updatedProfile, error: updateError } =
+      await supabase
+        .from('profiles')
+        .update({
+          auth_user_id: authUserId,
+          updated_at: new Date().toISOString()
+        })
+        .eq('telegram_id', link.telegram_id)
+        .is('auth_user_id', null)
+        .select(PROFILE_FIELDS)
+        .maybeSingle();
+
+    if (updateError) {
+      console.error(
+        'Account identity linking failed:',
+        updateError.message
+      );
+
+      return res.status(500).json({
+        error: 'Could not link account identity'
+      });
+    }
+
+    let finalProfile = updatedProfile;
+
+    if (!finalProfile) {
+      const { data: existingProfile, error: existingError } =
+        await supabase
+          .from('profiles')
+          .select(PROFILE_FIELDS)
+          .eq('telegram_id', link.telegram_id)
+          .maybeSingle();
+
+      if (existingError || !existingProfile) {
+        return res.status(500).json({
+          error: 'Could not verify linked profile'
+        });
+      }
+
+      if (existingProfile.auth_user_id !== authUserId) {
+        return res.status(409).json({
+          error: 'This player profile is already linked to another account'
+        });
+      }
+
+      finalProfile = existingProfile;
+    }
+
     return res.status(200).json({
       success: true,
       method: 'web',
-      linked: false,
-      profile: null
-    });
-  }
-
-  const { data: linkedProfile, error: profileError } = await supabase
-    .from('profiles')
-    .select(PROFILE_FIELDS)
-    .eq('telegram_id', link.telegram_id)
-    .maybeSingle();
-
-  if (profileError || !linkedProfile) {
-    console.error(
-      'Linked profile lookup failed:',
-      profileError?.message
-    );
-
-    return res.status(500).json({
-      error: 'Could not load linked profile'
+      linked: true,
+      profile: finalProfile
     });
   }
 
   return res.status(200).json({
     success: true,
     method: 'web',
-    linked: true,
-    profile: linkedProfile
+    linked: false,
+    profile: null
   });
-}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
