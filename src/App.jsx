@@ -66,51 +66,93 @@ const [memberSaveMessage, setMemberSaveMessage] = useState('');
     ? [...sections, { id: 'admin', icon: '🛡️', label: 'Admin' }]
     : sections;
 
+
   useEffect(() => {
     let cancelled = false;
 
     async function authenticate() {
-      if (!tg?.initData) {
-        setStatus('telegram-required');
-        return;
-      }
-
-      tg.ready();
-      tg.expand();
-
       try {
-        const response = await fetch('/api/telegram-auth', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ initData: tg.initData }),
-        });
+        let response;
+        let result;
 
-        const result = await response.json();
+        if (tg?.initData) {
+          // Acceso desde Telegram.
+          tg.ready();
+          tg.expand();
 
-        if (!response.ok) {
-          throw new Error(result.error || 'No se pudo verificar Telegram');
+          response = await fetch('/api/telegram-auth', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              initData: tg.initData
+            })
+          });
+        } else {
+          // Acceso desde Chrome u otro navegador.
+          const {
+            data: { session },
+            error: sessionError
+          } = await supabase.auth.getSession();
+
+          if (sessionError) {
+            throw sessionError;
+          }
+
+          if (!session?.access_token) {
+            if (!cancelled) {
+              setStatus('login-required');
+            }
+            return;
+          }
+
+          response = await fetch('/api/telegram-auth', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${session.access_token}`
+            }
+          });
         }
 
-       if (!cancelled) {
-  setProfile(result.profile);
-  setNickname(result.profile.nickname || '');
-  setSpecialty(result.profile.specialty || '');
-  setBio(result.profile.bio || '');
+        result = await response.json();
 
-  const startParam = tg?.initDataUnsafe?.start_param || '';
+        if (!response.ok) {
+          throw new Error(
+            result.error || 'No se pudo verificar la sesión'
+          );
+        }
 
-  if (startParam.startsWith('match_')) {
-    const incomingMatchId = startParam.slice(6);
+        if (!result.profile) {
+          if (!cancelled) {
+            setStatus('profile-required');
+          }
+          return;
+        }
 
-    if (
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(incomingMatchId)
-    ) {
-      setHighlightedMatchId(incomingMatchId);
-    }
-  }
+        if (!cancelled) {
+          setProfile(result.profile);
+          setNickname(result.profile.nickname || '');
+          setSpecialty(result.profile.specialty || '');
+          setBio(result.profile.bio || '');
 
-  setStatus('authenticated');
-}
+          if (tg?.initData) {
+            const startParam =
+              tg.initDataUnsafe?.start_param || '';
+
+            if (startParam.startsWith('match_')) {
+              const incomingMatchId = startParam.slice(6);
+
+              if (
+                /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(incomingMatchId)
+              ) {
+                setHighlightedMatchId(incomingMatchId);
+              }
+            }
+          }
+
+          setStatus('authenticated');
+        }
       } catch (err) {
         if (!cancelled) {
           setError(err.message);
@@ -125,6 +167,7 @@ const [memberSaveMessage, setMemberSaveMessage] = useState('');
       cancelled = true;
     };
   }, []);
+
   // Gestión de torneos
 const [tournaments, setTournaments] = useState([]);
   // Visualización de enfrentamientos
