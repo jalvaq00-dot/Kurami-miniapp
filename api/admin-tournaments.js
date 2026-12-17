@@ -741,14 +741,14 @@ if (action === 'withdraw_registration') {
     });
   }
 
-  const { data: result, error } = await supabase.rpc(
-    'withdraw_tournament_registration',
-    {
-      p_tournament_id: tournamentId,
-      p_participant_id: String(operator.telegram_id),
-      p_actor_id: String(operator.telegram_id)
-    }
-  );
+ const { data: result, error } = await supabase.rpc(
+  'withdraw_tournament_registration_by_player',
+  {
+    p_tournament_id: tournamentId,
+    p_participant_id: operator.player_id,
+    p_actor_id: operator.player_id
+  }
+);
 
   if (error) {
     console.error('Registration withdrawal failed:', error);
@@ -779,15 +779,15 @@ if (action === 'drop_from_tournament') {
       ? req.body.dropReason.trim().slice(0, 500)
       : '';
 
-  const { data: result, error } = await supabase.rpc(
-    'drop_tournament_participant',
-    {
-      p_tournament_id: tournamentId,
-      p_participant_id: String(operator.telegram_id),
-      p_actor_id: String(operator.telegram_id),
-      p_drop_reason: dropReason || null
-    }
-  );
+ const { data: result, error } = await supabase.rpc(
+  'drop_tournament_participant_by_player',
+  {
+    p_tournament_id: tournamentId,
+    p_participant_id: operator.player_id,
+    p_actor_id: operator.player_id,
+    p_drop_reason: dropReason || null
+  }
+);
 
   if (error) {
     console.error('Tournament DROP failed:', error);
@@ -826,48 +826,45 @@ if (action === 'drop_from_tournament') {
         });
       }
 
-      const telegramIds = [
-        ...new Set(registrations.map((item) => item.telegram_id))
-      ];
+     const playerIds = [
+  ...new Set(
+    registrations
+      .map((item) => item.player_id)
+      .filter(Boolean)
+  )
+];
 
-      let profiles = [];
+let profiles = [];
 
-      if (telegramIds.length > 0) {
-        const { data, error: profilesError } = await supabase
-          .from('profiles')
-          .select(
-            'telegram_id, username, first_name, last_name, photo_url, display_name, nickname, specialty'
-          )
-          .in('telegram_id', telegramIds);
+if (playerIds.length > 0) {
+  const { data, error: profilesError } = await supabase
+    .from('profiles')
+    .select(
+      'player_id, telegram_id, username, first_name, last_name, photo_url, display_name, nickname, specialty'
+    )
+    .in('player_id', playerIds);
 
-        if (profilesError) {
-          console.error('Registration profiles failed:', profilesError.message);
-          return res.status(500).json({
-            error: 'Could not load registered players'
-          });
-        }
+  if (profilesError) {
+    console.error('Registration profiles failed:', profilesError.message);
+    return res.status(500).json({
+      error: 'Could not load registered players'
+    });
+  }
 
-        profiles = data || [];
-      }
+  profiles = data || [];
+}
 
-      const profileMap = new Map(
-        profiles.map((profile) => [
-          String(profile.telegram_id),
-          profile
-        ])
-      );
+const profileMap = new Map(
+  profiles.map((profile) => [
+    String(profile.player_id),
+    profile
+  ])
+);
 
-      const result = registrations.map((registration) => ({
-        ...registration,
-        player: profileMap.get(String(registration.telegram_id)) || null
-      }));
-
-      return res.status(200).json({
-        success: true,
-        registrations: result
-      });
-    }
-
+const result = registrations.map((registration) => ({
+  ...registration,
+  player: profileMap.get(String(registration.player_id)) || null
+}));
     // APROBAR O RECHAZAR INSCRIPCIÓN
     if (action === 'review_registration') {
       if (
@@ -940,12 +937,13 @@ if (action === 'drop_from_tournament') {
 
            const { data: updated, error: updateError } = await supabase
         .from('tournament_registrations')
-        .update({
-          status: decision,
-          reviewed_by: operator.telegram_id,
-          reviewed_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        })
+       .update({
+  status: decision,
+  reviewed_by: operator.telegram_id || null,
+  reviewed_by_player_id: operator.player_id,
+  reviewed_at: new Date().toISOString(),
+  updated_at: new Date().toISOString()
+})
         .eq('id', registrationId)
         .eq('status', 'pending')
         .select('*')
