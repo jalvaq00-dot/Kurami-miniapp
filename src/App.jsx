@@ -633,49 +633,75 @@ setTournamentsStatus('success');;
     };
   }, [active, status, profile?.role]);
 
-  async function saveProfile(event) {
-    event.preventDefault();
-    setSaving(true);
-    setSaveMessage('');
 
-    try {
-      const response = await fetch('/api/profile-update', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          initData: tg?.initData,
-          nickname,
-          specialty,
-          bio,
-        }),
-      });
+async function saveProfile(event) {
+  event.preventDefault();
+  setSaving(true);
+  setSaveMessage('');
 
-      const result = await response.json();
+  try {
+    const headers = {
+      'Content-Type': 'application/json'
+    };
 
-      if (!response.ok) {
-        throw new Error(result.error || 'No se pudo guardar el perfil');
+    let body = {
+      nickname,
+      specialty,
+      bio
+    };
+
+    if (tg?.initData) {
+      body.initData = tg.initData;
+    } else {
+      const {
+        data: { session },
+        error: sessionError
+      } = await supabase.auth.getSession();
+
+      if (sessionError) {
+        throw sessionError;
       }
 
-      setProfile(result.profile);
-      setNickname(result.profile.nickname || '');
-      setSpecialty(result.profile.specialty || '');
-      setBio(result.profile.bio || '');
-      setEditing(false);
-      setSaveMessage('Perfil actualizado correctamente.');
+      if (!session?.access_token) {
+        throw new Error('Tu sesión ha caducado. Inicia sesión de nuevo.');
+      }
 
-      setPlayers((current) =>
-        current.map((player) =>
-          player.telegram_id === result.profile.telegram_id
-            ? { ...player, ...result.profile }
-            : player
-        )
-      );
-    } catch (err) {
-      setSaveMessage(err.message);
-    } finally {
-      setSaving(false);
+      headers.Authorization = `Bearer ${session.access_token}`;
     }
+
+    const response = await fetch('/api/profile-update', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body)
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || 'No se pudo guardar el perfil');
+    }
+
+    setProfile(result.profile);
+    setNickname(result.profile.nickname || '');
+    setSpecialty(result.profile.specialty || '');
+    setBio(result.profile.bio || '');
+    setEditing(false);
+    setSaveMessage('Perfil actualizado correctamente.');
+
+    setPlayers((current) =>
+      current.map((player) =>
+        player.player_id === result.profile.player_id
+          ? { ...player, ...result.profile }
+          : player
+      )
+    );
+  } catch (err) {
+    setSaveMessage(err.message);
+  } finally {
+    setSaving(false);
   }
+}
+
 
   // Cambiar el rol de un miembro desde el servidor.
   async function changeMemberRole(member, newRole) {
