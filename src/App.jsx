@@ -3453,9 +3453,11 @@ return (
           {playersStatus === 'success' && filteredPlayers.length > 0 && (
             <div className="players-grid">
               {filteredPlayers.map((player, index) => (
-                <article className="player-card"
-                  key={player.player_id}
-                  <div className="player-avatar">
+                <article
+  className="player-card"
+  key={player.player_id}
+>
+  <div className="player-avatar">
                     {player.photo_url
                       ? <img src={player.photo_url} alt="" />
                       : <span>
