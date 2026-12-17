@@ -3924,6 +3924,17 @@ return (
             <small>ESPECIALIDAD</small>
             <strong>{selectedMember.specialty || 'Sin especificar'}</strong>
           </div>
+          <div>
+  <small>FECHA DE REGISTRO</small>
+  <strong>
+    {selectedPlayer.created_at
+      ? new Date(selectedPlayer.created_at).toLocaleDateString(
+          'es-ES',
+          { day: '2-digit', month: 'long', year: 'numeric' }
+        )
+      : 'No disponible'}
+  </strong>
+</div>
 
           <div>
             <small>FECHA DE REGISTRO</small>
