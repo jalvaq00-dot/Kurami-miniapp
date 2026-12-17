@@ -322,6 +322,40 @@ const [tournamentForm, setTournamentForm] = useState({
 });
 const [creatingTournament, setCreatingTournament] = useState(false);
 const [createTournamentError, setCreateTournamentError] = useState('');
+  async function tournamentApiRequest(payload) {
+  const headers = {
+    'Content-Type': 'application/json'
+  };
+
+  const body = { ...payload };
+
+  if (tg?.initData) {
+    body.initData = tg.initData;
+  } else {
+    const {
+      data: { session },
+      error: sessionError
+    } = await supabase.auth.getSession();
+
+    if (sessionError) {
+      throw sessionError;
+    }
+
+    if (!session?.access_token) {
+      throw new Error(
+        'Tu sesión ha caducado. Inicia sesión de nuevo.'
+      );
+    }
+
+    headers.Authorization = `Bearer ${session.access_token}`;
+  }
+
+  return fetch('/api/admin-tournaments', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body)
+  });
+}
   async function executeTournamentMaintenance() {
   if (!maintenanceTarget || maintenanceLoading) return;
 
@@ -349,18 +383,42 @@ const [createTournamentError, setCreateTournamentError] = useState('');
   setMaintenanceError('');
 
   try {
-    const response = await fetch('/api/admin-tournaments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        initData: tg?.initData,
-        action,
-        tournamentId,
-        confirmationText: maintenanceConfirmText
-      })
-    });
+    const headers = {
+  'Content-Type': 'application/json'
+};
+
+const body = {
+  action,
+  tournamentId,
+  confirmationText: maintenanceConfirmText
+};
+
+if (tg?.initData) {
+  body.initData = tg.initData;
+} else {
+  const {
+    data: { session },
+    error: sessionError
+  } = await supabase.auth.getSession();
+
+  if (sessionError) {
+    throw sessionError;
+  }
+
+  if (!session?.access_token) {
+    throw new Error(
+      'Tu sesión ha caducado. Inicia sesión de nuevo.'
+    );
+  }
+
+  headers.Authorization = `Bearer ${session.access_token}`;
+}
+
+const response = await fetch('/api/admin-tournaments', {
+  method: 'POST',
+  headers,
+  body: JSON.stringify(body)
+});
 
     const result = await response.json();
 
@@ -393,16 +451,40 @@ const [createTournamentError, setCreateTournamentError] = useState('');
 
     // Actualizar la lista de torneos.
     try {
-      const refreshResponse = await fetch('/api/admin-tournaments', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          initData: tg?.initData,
-          action: 'list_tournaments'
-        })
-      });
+      const refreshHeaders = {
+  'Content-Type': 'application/json'
+};
+
+const refreshBody = {
+  action: 'list_tournaments'
+};
+
+if (tg?.initData) {
+  refreshBody.initData = tg.initData;
+} else {
+  const {
+    data: { session },
+    error: sessionError
+  } = await supabase.auth.getSession();
+
+  if (sessionError) {
+    throw sessionError;
+  }
+
+  if (!session?.access_token) {
+    throw new Error(
+      'Tu sesión ha caducado. Inicia sesión de nuevo.'
+    );
+  }
+
+  refreshHeaders.Authorization = `Bearer ${session.access_token}`;
+}
+
+const refreshResponse = await fetch('/api/admin-tournaments', {
+  method: 'POST',
+  headers: refreshHeaders,
+  body: JSON.stringify(refreshBody)
+});
 
       const refreshResult = await refreshResponse.json();
 
@@ -870,44 +952,36 @@ async function handleCreateTournament(event) {
   setCreateTournamentError('');
 
   try {
-    const response = await fetch('/api/admin-tournaments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        initData: tg?.initData,
-        action: 'create_tournament',
-        tournament: {
-          ...tournamentForm,
+    const response = await tournamentApiRequest({
+  action: 'create_tournament',
+  tournament: {
+    ...tournamentForm,
 
-          starts_at: tournamentForm.starts_at
-            ? new Date(tournamentForm.starts_at).toISOString()
-            : null,
+    starts_at: tournamentForm.starts_at
+      ? new Date(tournamentForm.starts_at).toISOString()
+      : null,
 
-          registration_opens_at: tournamentForm.registration_opens_at
-            ? new Date(tournamentForm.registration_opens_at).toISOString()
-            : null,
+    registration_opens_at: tournamentForm.registration_opens_at
+      ? new Date(tournamentForm.registration_opens_at).toISOString()
+      : null,
 
-          registration_closes_at: tournamentForm.registration_closes_at
-            ? new Date(tournamentForm.registration_closes_at).toISOString()
-            : null,
+    registration_closes_at: tournamentForm.registration_closes_at
+      ? new Date(tournamentForm.registration_closes_at).toISOString()
+      : null,
 
-          max_participants: tournamentForm.max_participants
-            ? Number(tournamentForm.max_participants)
-            : null,
+    max_participants: tournamentForm.max_participants
+      ? Number(tournamentForm.max_participants)
+      : null,
 
-          league_legs: Number(tournamentForm.league_legs),
+    league_legs: Number(tournamentForm.league_legs),
 
-          swiss_rounds:
-            tournamentForm.pairing_system === 'swiss' &&
-            tournamentForm.swiss_rounds_mode === 'manual'
-              ? Number(tournamentForm.swiss_rounds)
-              : null
-        }
-      })
-    });
-
+    swiss_rounds:
+      tournamentForm.pairing_system === 'swiss' &&
+      tournamentForm.swiss_rounds_mode === 'manual'
+        ? Number(tournamentForm.swiss_rounds)
+        : null
+  }
+});
     const result = await response.json();
 
     if (!response.ok) {
@@ -952,17 +1026,10 @@ async function loadTournamentRegistrations(tournamentId) {
   setTournamentRegistrations([]);
 
   try {
-    const response = await fetch('/api/admin-tournaments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        initData: tg?.initData,
-        action: 'list_registrations',
-        tournamentId
-      })
-    });
+   const response = await tournamentApiRequest({
+  action: 'list_registrations',
+  tournamentId
+});
 
     const result = await response.json();
 
@@ -986,18 +1053,11 @@ async function loadTournamentRegistrations(tournamentId) {
   setRegistrationError('');
 
   try {
-    const response = await fetch('/api/admin-tournaments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        initData: tg?.initData,
-        action: 'review_registration',
-        registrationId,
-        decision
-      })
-    });
+    const response = await tournamentApiRequest({
+  action: 'review_registration',
+  registrationId,
+  decision
+});
 
     const result = await response.json();
 
@@ -1021,17 +1081,10 @@ async function loadTournamentRegistrations(tournamentId) {
   setRegistrationMessage('');
 
   try {
-    const response = await fetch('/api/admin-tournaments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        initData: tg?.initData,
-        action: 'register_for_tournament',
-        tournamentId
-      })
-    });
+    const response = await tournamentApiRequest({
+  action: 'register_for_tournament',
+  tournamentId
+});
 
     const result = await response.json();
 
@@ -1065,18 +1118,10 @@ async function handleWithdrawRegistration(tournamentId) {
   setRegistrationMessage('');
 
   try {
-    const response = await fetch('/api/admin-tournaments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        initData: tg?.initData,
-        action: 'withdraw_registration',
-        tournamentId
-      })
-    });
-
+    const response = await tournamentApiRequest({
+  action: 'withdraw_registration',
+  tournamentId
+});
     const data = await response.json();
 
     if (!response.ok) {
@@ -1118,18 +1163,11 @@ async function handleDropTournament(tournamentId) {
   setRegistrationMessage('');
 
   try {
-    const response = await fetch('/api/admin-tournaments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        initData: tg?.initData,
-        action: 'drop_from_tournament',
-        tournamentId,
-        dropReason: ''
-      })
-    });
+   const response = await tournamentApiRequest({
+  action: 'drop_from_tournament',
+  tournamentId,
+  dropReason: ''
+});
 
     const data = await response.json();
 
@@ -1249,19 +1287,12 @@ async function handleStartTournamentRound(tournament, roundNumber) {
   setRoundMessage('');
 
   try {
-    const response = await fetch('/api/admin-tournaments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        initData: tg?.initData,
-        action: 'start_tournament_round',
-        tournamentId: tournament.id,
-        roundNumber,
-        durationDays
-      })
-    });
+   const response = await tournamentApiRequest({
+  action: 'start_tournament_round',
+  tournamentId: tournament.id,
+  roundNumber,
+  durationDays
+});
 
     const result = await response.json();
 
@@ -1309,19 +1340,11 @@ async function handleCompleteTournamentRound(tournament, roundNumber) {
   setRoundMessage('');
 
   try {
-    const response = await fetch('/api/admin-tournaments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        initData: tg?.initData,
-        action: 'complete_tournament_round',
-        tournamentId: tournament.id,
-        roundNumber
-      })
-    });
-
+   const response = await tournamentApiRequest({
+  action: 'complete_tournament_round',
+  tournamentId: tournament.id,
+  roundNumber
+});
     const result = await response.json();
 
     if (!response.ok) {
