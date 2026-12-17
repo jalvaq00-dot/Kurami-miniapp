@@ -56,52 +56,100 @@ export default async function handler(req, res) {
       TELEGRAM_BOT_TOKEN
     } = process.env;
 
-    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !TELEGRAM_BOT_TOKEN) {
-      return res.status(500).json({ error: 'Server configuration incomplete' });
-    }
-
-    const {
+    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
+  return res.status(500).json({
+    error: 'Server configuration incomplete'
+  });
+}
+  const {
   initData,
   action,
   targetTelegramId,
+  targetPlayerId,
   role,
   nickname,
   specialty,
   bio
 } = req.body || {};
-    if (typeof initData !== 'string' || initData.length > 10000) {
-      return res.status(400).json({ error: 'Invalid Telegram data' });
-    }
 
-    const user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
+const supabase = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false
+  }
+});
 
-    if (!user || !Number.isSafeInteger(user.id)) {
-      return res.status(401).json({ error: 'Telegram verification failed' });
-    }
+let admin = null;
+let adminError = null;
 
-    const supabase = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false
-      }
+// AUTENTICACIÓN TELEGRAM
+if (typeof initData === 'string' && initData.length > 0) {
+  if (initData.length > 10000 || !TELEGRAM_BOT_TOKEN) {
+    return res.status(401).json({
+      error: 'Invalid Telegram data'
     });
+  }
 
-    // Comprobar el rol real del administrador en Supabase.
-    const { data: admin, error: adminError } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('telegram_id', user.id)
-      .single();
+  const user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
 
-    if (adminError || admin?.role !== 'admin') {
-      return res.status(403).json({ error: 'Administrator access required' });
-    }
+  if (!user || !Number.isSafeInteger(user.id)) {
+    return res.status(401).json({
+      error: 'Telegram verification failed'
+    });
+  }
+
+  const result = await supabase
+    .from('profiles')
+    .select('player_id, telegram_id, auth_user_id, role')
+    .eq('telegram_id', user.id)
+    .single();
+
+  admin = result.data;
+  adminError = result.error;
+
+// AUTENTICACIÓN WEB
+} else {
+  const authorization = req.headers.authorization || '';
+  const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
+
+  if (!tokenMatch) {
+    return res.status(401).json({
+      error: 'Authentication required'
+    });
+  }
+
+  const {
+    data: { user: authUser },
+    error: authError
+  } = await supabase.auth.getUser(tokenMatch[1]);
+
+  if (authError || !authUser) {
+    return res.status(401).json({
+      error: 'Invalid or expired session'
+    });
+  }
+
+  const result = await supabase
+    .from('profiles')
+    .select('player_id, telegram_id, auth_user_id, role')
+    .eq('auth_user_id', authUser.id)
+    .single();
+
+  admin = result.data;
+  adminError = result.error;
+}
+
+if (adminError || !admin || admin.role !== 'admin') {
+  return res.status(403).json({
+    error: 'Administrator access required'
+  });
+}
 
     // Consultar todos los miembros.
     if (action === 'list') {
       const { data, error } = await supabase
         .from('profiles')
-        .select('telegram_id, username, first_name, last_name, photo_url, display_name, nickname, specialty, bio, role, created_at')
+.select('player_id, telegram_id, username, first_name, last_name, photo_url, display_name, nickname, specialty, bio, role, created_at')
         .order('first_name', { ascending: true });
 
       if (error) {
@@ -117,22 +165,30 @@ export default async function handler(req, res) {
 
     // Cambiar el rol de un miembro.
     if (action === 'set_role') {
-      const targetId = Number(targetTelegramId);
-      const validRoles = ['admin', 'staff', 'player'];
+     const targetId = targetPlayerId;
+const validRoles = ['admin', 'staff', 'player'];
 
-      if (!Number.isSafeInteger(targetId) || targetId <= 0 || !validRoles.includes(role)) {
-        return res.status(400).json({ error: 'Invalid member or role' });
-      }
+if (
+  typeof targetId !== 'string' ||
+  !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId) ||
+  !validRoles.includes(role)
+) {
+  return res.status(400).json({
+    error: 'Invalid member or role'
+  });
+}
 
-      if (targetId === user.id) {
-        return res.status(400).json({ error: 'You cannot change your own role here' });
-      }
+if (targetId === admin.player_id) {
+  return res.status(400).json({
+    error: 'You cannot change your own role here'
+  });
+}
 
-      const { data: target, error: targetError } = await supabase
-        .from('profiles')
-        .select('telegram_id, role')
-        .eq('telegram_id', targetId)
-        .single();
+const { data: target, error: targetError } = await supabase
+  .from('profiles')
+  .select('player_id, telegram_id, role')
+  .eq('player_id', targetId)
+  .single();
 
       if (targetError || !target) {
         return res.status(404).json({ error: 'Member not found' });
@@ -154,15 +210,12 @@ export default async function handler(req, res) {
         }
       }
 
-      const { data: updated, error: updateError } = await supabase
-        .from('profiles')
-        .update({
-          role,
-          updated_at: new Date().toISOString()
-        })
-        .eq('telegram_id', targetId)
-        .select('telegram_id, username, first_name, last_name, role')
-        .single();
+const { data: updated, error: updateError } = await supabase
+  .from('profiles')
+  .update({ role, updated_at: new Date().toISOString() })
+  .eq('player_id', targetId)
+  .select('player_id, telegram_id, username, first_name, last_name, role')
+  .single();
 
       if (updateError) {
         console.error('Role update failed:', updateError.message);
@@ -176,7 +229,16 @@ export default async function handler(req, res) {
     }
         // Editar el perfil de un miembro desde administración.
     if (action === 'update_member_profile') {
-      const targetId = Number(targetTelegramId);
+      const targetId = targetPlayerId;
+
+if (
+  typeof targetId !== 'string' ||
+  !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId)
+) {
+  return res.status(400).json({
+    error: 'Invalid member'
+  });
+}
 
       const validSpecialties = [
         '',
@@ -215,7 +277,7 @@ export default async function handler(req, res) {
           bio: bio.trim(),
           updated_at: new Date().toISOString()
         })
-        .eq('telegram_id', targetId)
+.eq('player_id', targetId)
         .select('telegram_id, username, first_name, last_name, photo_url, display_name, nickname, specialty, bio, role, created_at')
         .single();
 
