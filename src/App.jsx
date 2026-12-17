@@ -500,6 +500,7 @@ useEffect(() => {
   };
 }, [active, status]);
   
+
 useEffect(() => {
   if (
     (active !== 'jugadores' && active !== 'ranking') ||
@@ -514,14 +515,37 @@ useEffect(() => {
     setStatsStatus('loading');
 
     try {
+      const headers = {
+        'Content-Type': 'application/json'
+      };
+
+      const body = {};
+
+      if (tg?.initData) {
+        body.initData = tg.initData;
+      } else {
+        const {
+          data: { session },
+          error: sessionError
+        } = await supabase.auth.getSession();
+
+        if (sessionError) {
+          throw sessionError;
+        }
+
+        if (!session?.access_token) {
+          throw new Error(
+            'Tu sesión ha caducado. Inicia sesión de nuevo.'
+          );
+        }
+
+        headers.Authorization = `Bearer ${session.access_token}`;
+      }
+
       const response = await fetch('/api/player-stats', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          initData: tg?.initData
-        })
+        headers,
+        body: JSON.stringify(body)
       });
 
       const result = await response.json();
