@@ -753,6 +753,15 @@ async function saveProfile(event) {
     setMemberSaveMessage('');
     setEditingMember(true);
   }
+  function closeMemberProfile() {
+  setSelectedMember(null);
+  setEditingMember(false);
+  setMemberNickname('');
+  setMemberSpecialty('');
+  setMemberBio('');
+  setMemberSaveMessage('');
+  setMemberSaving(false);
+}
 
   async function saveMemberProfile() {
     if (!isAdmin || !selectedMember || memberSaving) return;
@@ -3765,7 +3774,7 @@ return (
       <button
         type="button"
         className="admin-modal-close"
-        onClick={() => setSelectedMember(null)}
+        onClick={closeMemberProfile}
       >
         ✕
       </button>
