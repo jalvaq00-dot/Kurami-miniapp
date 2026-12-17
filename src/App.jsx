@@ -3949,10 +3949,11 @@ return (
     </section>
   </div>
 )}
-      {selectedPlayer && (
+      
+{selectedPlayer && (
   <div className="admin-modal-overlay">
-   <section className="admin-modal public-player-modal">
-     
+    <section className="admin-modal public-player-modal">
+
       <button
         type="button"
         className="admin-modal-close"
@@ -4019,6 +4020,15 @@ return (
           </strong>
         </div>
 
+        <div>
+          <small>FECHA DE REGISTRO</small>
+          <strong>
+            {selectedPlayer.created_at
+              ? new Date(selectedPlayer.created_at).toLocaleDateString('es-ES')
+              : 'No disponible'}
+          </strong>
+        </div>
+
         <div className="admin-modal-bio">
           <small>BIOGRAFÍA</small>
           <p>
@@ -4028,6 +4038,59 @@ return (
         </div>
 
       </div>
+
+      {(() => {
+        const stats = playerStats.find(
+          (item) => item.player_id === selectedPlayer.player_id
+        );
+
+        return (
+          <div className="public-player-stats">
+            <div className="eyebrow">
+              COMPETITIVE STATISTICS
+            </div>
+
+            <div className="admin-modal-details">
+
+              <div>
+                <small>TORNEOS JUGADOS</small>
+                <strong>{stats?.tournaments_played ?? 0}</strong>
+              </div>
+
+              <div>
+                <small>VICTORIAS</small>
+                <strong>{stats?.wins ?? 0}</strong>
+              </div>
+
+              <div>
+                <small>DERROTAS</small>
+                <strong>{stats?.losses ?? 0}</strong>
+              </div>
+
+              <div>
+                <small>EMPATES</small>
+                <strong>{stats?.draws ?? 0}</strong>
+              </div>
+
+              <div>
+                <small>PORCENTAJE DE VICTORIAS</small>
+                <strong>{stats?.win_rate ?? 0}%</strong>
+              </div>
+
+              <div>
+                <small>PUNTOS TOTALES</small>
+                <strong>{stats?.total_points ?? 0}</strong>
+              </div>
+
+              <div>
+                <small>MEJOR POSICIÓN</small>
+                <strong>{stats?.best_placement ?? 'Sin resultados'}</strong>
+              </div>
+
+            </div>
+          </div>
+        );
+      })()}
 
       <button
         type="button"
@@ -4040,6 +4103,7 @@ return (
     </section>
   </div>
 )}
+
 
       <nav className="bottom-nav">
         {navigation.map(item => (
