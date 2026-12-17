@@ -1,4 +1,3 @@
-
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 
@@ -33,7 +32,11 @@ function verifyTelegram(initData, botToken) {
   const authDate = Number(params.get('auth_date'));
   const now = Math.floor(Date.now() / 1000);
 
-  if (!Number.isFinite(authDate) || authDate > now + 60 || now - authDate > 86400) {
+  if (
+    !Number.isFinite(authDate) ||
+    authDate > now + 60 ||
+    now - authDate > 86400
+  ) {
     return null;
   }
 
@@ -56,37 +59,89 @@ export default async function handler(req, res) {
       TELEGRAM_BOT_TOKEN
     } = process.env;
 
-    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !TELEGRAM_BOT_TOKEN) {
-      return res.status(500).json({ error: 'Server configuration incomplete' });
+    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
+      return res.status(500).json({
+        error: 'Server configuration incomplete'
+      });
     }
+
+    const supabase = createClient(
+      SUPABASE_URL,
+      SUPABASE_SECRET_KEY,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false
+        }
+      }
+    );
 
     const initData = req.body?.initData;
+    const authorization = req.headers.authorization || '';
 
-    if (typeof initData !== 'string' || initData.length > 10000) {
-      return res.status(400).json({ error: 'Invalid Telegram data' });
-    }
-
-    const user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
-
-    if (!user || !Number.isSafeInteger(user.id)) {
-      return res.status(401).json({ error: 'Telegram verification failed' });
-    }
-
-    const supabase = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false
+    // Autenticación desde Telegram.
+    if (typeof initData === 'string' && initData.length > 0) {
+      if (!TELEGRAM_BOT_TOKEN) {
+        return res.status(500).json({
+          error: 'Telegram authentication unavailable'
+        });
       }
-    });
 
+      const telegramUser = verifyTelegram(
+        initData,
+        TELEGRAM_BOT_TOKEN
+      );
+
+      if (!telegramUser || !Number.isSafeInteger(telegramUser.id)) {
+        return res.status(401).json({
+          error: 'Telegram verification failed'
+        });
+      }
+    }
+
+    // Autenticación desde Chrome o navegador web.
+    else {
+      const match = authorization.match(/^Bearer\s+(.+)$/i);
+
+      if (!match) {
+        return res.status(401).json({
+          error: 'Authentication required'
+        });
+      }
+
+      const { data, error } = await supabase.auth.getUser(match[1]);
+
+      if (error || !data?.user) {
+        return res.status(401).json({
+          error: 'Invalid or expired session'
+        });
+      }
+    }
+
+    // Cargar el directorio de jugadores.
     const { data, error } = await supabase
       .from('profiles')
-      .select('telegram_id, username, first_name, last_name, photo_url, display_name, nickname, specialty, bio, role')
+      .select(`
+        player_id,
+        telegram_id,
+        username,
+        first_name,
+        last_name,
+        photo_url,
+        display_name,
+        nickname,
+        specialty,
+        bio,
+        role
+      `)
       .order('first_name', { ascending: true });
 
     if (error) {
       console.error('Players query failed:', error.message);
-      return res.status(500).json({ error: 'Could not load players' });
+
+      return res.status(500).json({
+        error: 'Could not load players'
+      });
     }
 
     return res.status(200).json({
@@ -96,6 +151,9 @@ export default async function handler(req, res) {
 
   } catch (error) {
     console.error('Players endpoint error:', error.message);
-    return res.status(500).json({ error: 'Internal server error' });
+
+    return res.status(500).json({
+      error: 'Internal server error'
+    });
   }
 }
