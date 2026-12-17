@@ -4041,8 +4041,9 @@ return (
 
       {(() => {
         const stats = playerStats.find(
-          (item) => item.player_id === selectedPlayer.player_id
-        );
+  (item) =>
+    String(item.player_id) === String(selectedPlayer.player_id)
+);
 
         return (
           <div className="public-player-stats">
