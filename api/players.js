@@ -122,7 +122,7 @@ export default async function handler(req, res) {
     const { data, error } = await supabase
       .from('profiles')
       .select(`
-        player_id,
+               player_id,
         telegram_id,
         username,
         first_name,
@@ -132,7 +132,8 @@ export default async function handler(req, res) {
         nickname,
         specialty,
         bio,
-        role
+        role,
+        created_at
       `)
       .order('first_name', { ascending: true });
 
