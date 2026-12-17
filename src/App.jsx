@@ -433,47 +433,72 @@ const [createTournamentError, setCreateTournamentError] = useState('');
   }
 }
 
-  // Cargar el directorio de jugadores.
-  useEffect(() => {
-    if (active !== 'jugadores' || status !== 'authenticated') return;
+ // Cargar el directorio de jugadores.
+useEffect(() => {
+  if (active !== 'jugadores' || status !== 'authenticated') return;
 
-    let cancelled = false;
+  let cancelled = false;
 
-    async function loadPlayers() {
-      setPlayersStatus('loading');
-      setPlayersError('');
+  async function loadPlayers() {
+    setPlayersStatus('loading');
+    setPlayersError('');
 
-      try {
-        const response = await fetch('/api/players', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ initData: tg?.initData }),
-        });
+    try {
+      const headers = {
+        'Content-Type': 'application/json'
+      };
 
-        const result = await response.json();
+      const body = {};
 
-        if (!response.ok) {
-          throw new Error(result.error || 'No se pudieron cargar los jugadores');
+      if (tg?.initData) {
+        body.initData = tg.initData;
+      } else {
+        const {
+          data: { session },
+          error: sessionError
+        } = await supabase.auth.getSession();
+
+        if (sessionError) {
+          throw sessionError;
         }
 
-        if (!cancelled) {
-          setPlayers(result.players || []);
-          setPlayersStatus('success');
+        if (!session?.access_token) {
+          throw new Error('Tu sesión ha caducado. Inicia sesión de nuevo.');
         }
-      } catch (err) {
-        if (!cancelled) {
-          setPlayersError(err.message);
-          setPlayersStatus('error');
-        }
+
+        headers.Authorization = `Bearer ${session.access_token}`;
+      }
+
+      const response = await fetch('/api/players', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body)
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || 'No se pudieron cargar los jugadores');
+      }
+
+      if (!cancelled) {
+        setPlayers(result.players || []);
+        setPlayersStatus('success');
+      }
+    } catch (err) {
+      if (!cancelled) {
+        setPlayersError(err.message);
+        setPlayersStatus('error');
       }
     }
+  }
 
-    loadPlayers();
+  loadPlayers();
 
-    return () => {
-      cancelled = true;
-    };
-  }, [active, status]);
+  return () => {
+    cancelled = true;
+  };
+}, [active, status]);
   
 useEffect(() => {
   if (
