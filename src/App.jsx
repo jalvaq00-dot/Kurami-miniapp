@@ -3454,7 +3454,7 @@ return (
             <div className="players-grid">
               {filteredPlayers.map((player, index) => (
                 <article className="player-card"
-                  key={player.telegram_id || index}>
+                  key={player.player_id}
                   <div className="player-avatar">
                     {player.photo_url
                       ? <img src={player.photo_url} alt="" />
