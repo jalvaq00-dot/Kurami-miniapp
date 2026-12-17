@@ -60,23 +60,9 @@ export default async function handler(req, res) {
       TELEGRAM_BOT_TOKEN
     } = process.env;
 
-    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !TELEGRAM_BOT_TOKEN) {
+    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
       return res.status(500).json({
         error: 'Server configuration incomplete'
-      });
-    }
-
-    const initData = req.body?.initData;
-
-    if (typeof initData !== 'string' || initData.length > 10000) {
-      return res.status(400).json({ error: 'Invalid Telegram data' });
-    }
-
-    const user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
-
-    if (!user || !Number.isSafeInteger(user.id)) {
-      return res.status(401).json({
-        error: 'Telegram verification failed'
       });
     }
 
@@ -91,18 +77,81 @@ export default async function handler(req, res) {
       }
     );
 
-    // Comprobar que el usuario está registrado en Kurami.
-    const { data: profile, error: profileError } = await supabase
-      .from('profiles')
-      .select('telegram_id')
-      .eq('telegram_id', user.id)
-      .maybeSingle();
+    let profile = null;
+    const initData = req.body?.initData;
 
-    if (profileError) {
-      console.error('Stats profile check failed:', profileError.message);
-      return res.status(500).json({
-        error: 'Could not verify member'
-      });
+    // Autenticación mediante Telegram.
+    if (typeof initData === 'string' && initData.length > 0) {
+      if (!TELEGRAM_BOT_TOKEN) {
+        return res.status(500).json({
+          error: 'Telegram authentication unavailable'
+        });
+      }
+
+      if (initData.length > 10000) {
+        return res.status(400).json({
+          error: 'Invalid Telegram data'
+        });
+      }
+
+      const user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
+
+      if (!user || !Number.isSafeInteger(user.id)) {
+        return res.status(401).json({
+          error: 'Telegram verification failed'
+        });
+      }
+
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('player_id, telegram_id')
+        .eq('telegram_id', user.id)
+        .maybeSingle();
+
+      if (error) {
+        console.error('Stats profile check failed:', error.message);
+        return res.status(500).json({
+          error: 'Could not verify member'
+        });
+      }
+
+      profile = data;
+    }
+
+    // Autenticación mediante Supabase Auth.
+    else {
+      const authorization = req.headers.authorization || '';
+      const match = authorization.match(/^Bearer\s+(.+)$/i);
+
+      if (!match) {
+        return res.status(401).json({
+          error: 'Authentication required'
+        });
+      }
+
+      const { data: authData, error: authError } =
+        await supabase.auth.getUser(match[1]);
+
+      if (authError || !authData?.user) {
+        return res.status(401).json({
+          error: 'Invalid or expired session'
+        });
+      }
+
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('player_id, telegram_id')
+        .eq('auth_user_id', authData.user.id)
+        .maybeSingle();
+
+      if (error) {
+        console.error('Stats profile check failed:', error.message);
+        return res.status(500).json({
+          error: 'Could not verify member'
+        });
+      }
+
+      profile = data;
     }
 
     if (!profile) {
@@ -111,7 +160,7 @@ export default async function handler(req, res) {
       });
     }
 
-    // Consultar estadísticas calculadas por Supabase.
+    // Consultar estadísticas competitivas.
     const { data, error } = await supabase
       .from('player_competitive_stats')
       .select('*');
@@ -123,8 +172,7 @@ export default async function handler(req, res) {
       });
     }
 
-    // Ordenar el ranking por puntos, victorias,
-    // porcentaje de victorias y mejor posición.
+    // Ordenar el ranking.
     const stats = [...data].sort((a, b) => {
       const pointsDifference =
         Number(b.total_points) - Number(a.total_points);
