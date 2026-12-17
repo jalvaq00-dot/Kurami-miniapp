@@ -60,13 +60,13 @@ export default async function handler(req, res) {
       TELEGRAM_BOT_TOKEN
     } = process.env;
 
-    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !TELEGRAM_BOT_TOKEN) {
-      return res.status(500).json({
-        error: 'Server configuration incomplete'
-      });
-    }
+if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
+  return res.status(500).json({
+    error: 'Server configuration incomplete'
+  });
+}
 
-   const {
+const {
   initData,
   action,
   tournament,
@@ -78,42 +78,88 @@ export default async function handler(req, res) {
   durationDays
 } = req.body || {};
 
-    if (typeof initData !== 'string' || initData.length > 10000) {
-      return res.status(400).json({ error: 'Invalid Telegram data' });
+const supabase = createClient(
+  SUPABASE_URL,
+  SUPABASE_SECRET_KEY,
+  {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false
     }
+  }
+);
 
-    const user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
+let operator = null;
+let operatorError = null;
+let user = null;
 
-    if (!user || !Number.isSafeInteger(user.id)) {
-      return res.status(401).json({
-        error: 'Telegram verification failed'
-      });
-    }
+// AUTENTICACIÓN TELEGRAM
+if (typeof initData === 'string' && initData.length > 0) {
+  if (
+    initData.length > 10000 ||
+    !TELEGRAM_BOT_TOKEN
+  ) {
+    return res.status(401).json({
+      error: 'Invalid Telegram data'
+    });
+  }
 
-    const supabase = createClient(
-      SUPABASE_URL,
-      SUPABASE_SECRET_KEY,
-      {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false
-        }
-      }
-    );
+  user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
 
-    // Comprobar el rol real del usuario.
-    const { data: operator, error: operatorError } = await supabase
-  .from('profiles')
-  .select('telegram_id, role')
-  .eq('telegram_id', user.id)
-  .single();
+  if (!user || !Number.isSafeInteger(user.id)) {
+    return res.status(401).json({
+      error: 'Telegram verification failed'
+    });
+  }
 
-    if (operatorError || !operator) {
+  const result = await supabase
+    .from('profiles')
+    .select('player_id, telegram_id, auth_user_id, role')
+    .eq('telegram_id', user.id)
+    .single();
+
+  operator = result.data;
+  operatorError = result.error;
+
+// AUTENTICACIÓN WEB CON SUPABASE
+} else {
+  const authorization = req.headers.authorization || '';
+  const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
+
+  if (!tokenMatch) {
+    return res.status(401).json({
+      error: 'Authentication required'
+    });
+  }
+
+  const accessToken = tokenMatch[1];
+
+  const {
+    data: { user: authUser },
+    error: authError
+  } = await supabase.auth.getUser(accessToken);
+
+  if (authError || !authUser) {
+    return res.status(401).json({
+      error: 'Invalid or expired session'
+    });
+  }
+
+  const result = await supabase
+    .from('profiles')
+    .select('player_id, telegram_id, auth_user_id, role')
+    .eq('auth_user_id', authUser.id)
+    .single();
+
+  operator = result.data;
+  operatorError = result.error;
+}
+
+if (operatorError || !operator) {
   return res.status(403).json({
     error: 'Authenticated profile required'
   });
 }
-
 const playerAllowedActions = [
   'list_tournaments',
   'register_for_tournament',
@@ -539,9 +585,9 @@ if (action === 'create_tournament') {
   }
 
   const { data: registrations, error: registrationsError } = await supabase
-    .from('tournament_registrations')
-    .select('id, tournament_id, status, registered_at')
-    .eq('telegram_id', operator.telegram_id);
+  .from('tournament_registrations')
+  .select('id, tournament_id, status, registered_at')
+  .eq('player_id', operator.player_id);
 
   if (registrationsError) {
     console.error('Player registrations failed:', registrationsError.message);
@@ -607,13 +653,20 @@ if (action === 'create_tournament') {
     });
   }
 
-  const { data: existing } = await supabase
-    .from('tournament_registrations')
-    .select('id, status')
-    .eq('tournament_id', tournamentId)
-    .eq('telegram_id', operator.telegram_id)
-    .maybeSingle();
+ const { data: existing, error: existingError } = await supabase
+  .from('tournament_registrations')
+  .select('id, status')
+  .eq('tournament_id', tournamentId)
+  .eq('player_id', operator.player_id)
+  .maybeSingle();
 
+if (existingError) {
+  console.error('Registration lookup failed:', existingError.message);
+
+  return res.status(500).json({
+    error: 'Could not check existing registration'
+  });
+}
   if (
   existing &&
   !['withdrawn', 'rejected'].includes(existing.status)
@@ -631,6 +684,7 @@ if (action === 'create_tournament') {
   status: 'pending',
   registered_at: new Date().toISOString(),
   reviewed_by: null,
+  reviewed_by_player_id: null,
   reviewed_at: null,
   dropped_at: null,
   drop_reason: null,
@@ -653,16 +707,16 @@ if (action === 'create_tournament') {
     });
   }
 
-  const { data, error } = await supabase
-    .from('tournament_registrations')
-    .insert({
-      tournament_id: tournamentId,
-      telegram_id: operator.telegram_id,
-      status: 'pending'
-    })
-    .select()
-    .single();
-
+ const { data, error } = await supabase
+  .from('tournament_registrations')
+  .insert({
+    tournament_id: tournamentId,
+    player_id: operator.player_id,
+    telegram_id: operator.telegram_id || null,
+    status: 'pending'
+  })
+  .select()
+  .single();
   if (error) {
     console.error('Registration creation failed:', error.message);
     return res.status(500).json({
