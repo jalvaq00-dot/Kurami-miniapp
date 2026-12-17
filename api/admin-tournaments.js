@@ -224,14 +224,13 @@ if (action === 'start_tournament_round') {
     });
   }
 
-  const { data: openedRound, error: openError } =
-    await supabase.rpc('start_tournament_round', {
-      p_tournament_id: tournamentId,
-      p_round_number: parsedRoundNumber,
-      p_duration_days: parsedDurationDays,
-      p_actor_id: user.id
-    });
-
+ const { data: openedRound, error: openError } =
+  await supabase.rpc('start_tournament_round_by_player', {
+    p_tournament_id: tournamentId,
+    p_round_number: parsedRoundNumber,
+    p_duration_days: parsedDurationDays,
+    p_actor_id: operator.player_id
+  });
   if (openError) {
     console.error('Round activation error:', openError);
 
@@ -265,12 +264,12 @@ if (action === 'complete_tournament_round') {
     });
   }
 
-  const { data: completedRound, error: completeError } =
-    await supabase.rpc('complete_tournament_round', {
-      p_tournament_id: tournamentId,
-      p_round_number: parsedRoundNumber,
-      p_actor_id: user.id
-    });
+const { data: completedRound, error: completeError } =
+  await supabase.rpc('complete_tournament_round_by_player', {
+    p_tournament_id: tournamentId,
+    p_round_number: parsedRoundNumber,
+    p_actor_id: operator.player_id
+  });
 
   if (completeError) {
     console.error('Round completion error:', completeError);
