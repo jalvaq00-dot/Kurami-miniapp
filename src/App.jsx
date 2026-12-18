@@ -876,18 +876,40 @@ async function changeMemberRole(member, newRole) {
     setMemberSaveMessage('');
 
     try {
-      const response = await fetch('/api/admin-users', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          initData: tg?.initData,
-          action: 'update_member_profile',
-          targetTelegramId: Number(selectedMember.telegram_id),
-          nickname: memberNickname,
-          specialty: memberSpecialty,
-          bio: memberBio
-        })
-      });
+    const headers = {
+  'Content-Type': 'application/json'
+};
+
+const body = {
+  action: 'update_member_profile',
+  targetPlayerId: selectedMember.player_id,
+  nickname: memberNickname,
+  specialty: memberSpecialty,
+  bio: memberBio
+};
+
+if (tg?.initData) {
+  body.initData = tg.initData;
+} else {
+  const {
+    data: { session },
+    error: sessionError
+  } = await supabase.auth.getSession();
+
+  if (sessionError) throw sessionError;
+
+  if (!session?.access_token) {
+    throw new Error('Tu sesión ha caducado. Inicia sesión de nuevo.');
+  }
+
+  headers.Authorization = `Bearer ${session.access_token}`;
+}
+
+const response = await fetch('/api/admin-users', {
+  method: 'POST',
+  headers,
+  body: JSON.stringify(body)
+});
 
       const result = await response.json();
 
@@ -895,23 +917,31 @@ async function changeMemberRole(member, newRole) {
         throw new Error(result.error || 'No se pudo actualizar el perfil');
       }
 
-      setAdminMembers(current =>
-        current.map(member =>
-          String(member.telegram_id) === String(result.member.telegram_id)
-            ? { ...member, ...result.member }
-            : member
-        )
-      );
+     setAdminMembers(current =>
+  current.map(member =>
+    member.player_id === result.member.player_id
+      ? { ...member, ...result.member }
+      : member
+  )
+);
 
-      setPlayers(current =>
-        current.map(member =>
-          String(member.telegram_id) === String(result.member.telegram_id)
-            ? { ...member, ...result.member }
-            : member
-        )
-      );
+setAdminMembers(current =>
+  current.map(member =>
+    member.player_id === result.member.player_id
+      ? { ...member, ...result.member }
+      : member
+  )
+);
 
-      setSelectedMember(result.member);
+setPlayers(current =>
+  current.map(member =>
+    member.player_id === result.member.player_id
+      ? { ...member, ...result.member }
+      : member
+  )
+);
+
+setSelectedMember(result.member);
       setEditingMember(false);
       setMemberSaveMessage('Perfil actualizado correctamente.');
     } catch (error) {
@@ -3784,7 +3814,7 @@ return (
                       </label>
                     )}
 
-                                        {adminSavingId === member.telegram_id && (
+                                        {adminSavingId === member.player_id && (
                       <small>Actualizando permisos...</small>
                     )}
 
