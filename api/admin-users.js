@@ -64,7 +64,6 @@ export default async function handler(req, res) {
   const {
   initData,
   action,
-  targetTelegramId,
   targetPlayerId,
   role,
   nickname,
