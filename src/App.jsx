@@ -666,38 +666,68 @@ useEffect(() => {
 
     let cancelled = false;
 
-    async function loadAdminMembers() {
-      setAdminStatus('loading');
-      setAdminError('');
-      setAdminMessage('');
 
-      try {
-        const response = await fetch('/api/admin-users', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            initData: tg?.initData,
-            action: 'list',
-          }),
-        });
+async function loadAdminMembers() {
+  setAdminStatus('loading');
+  setAdminError('');
+  setAdminMessage('');
 
-        const result = await response.json();
+  try {
+    const headers = {
+      'Content-Type': 'application/json',
+    };
 
-        if (!response.ok) {
-          throw new Error(result.error || 'No se pudieron cargar los miembros');
-        }
+    const body = {
+      action: 'list',
+    };
 
-        if (!cancelled) {
-          setAdminMembers(result.players || []);
-          setAdminStatus('success');
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setAdminError(err.message);
-          setAdminStatus('error');
-        }
+    if (tg?.initData) {
+      body.initData = tg.initData;
+    } else {
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession();
+
+      if (sessionError) {
+        throw sessionError;
       }
+
+      if (!session?.access_token) {
+        throw new Error(
+          'Tu sesión ha caducado. Inicia sesión de nuevo.'
+        );
+      }
+
+      headers.Authorization = `Bearer ${session.access_token}`;
     }
+
+    const response = await fetch('/api/admin-users', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        result.error || 'No se pudieron cargar los miembros'
+      );
+    }
+
+    if (!cancelled) {
+      setAdminMembers(result.players || []);
+      setAdminStatus('success');
+    }
+  } catch (err) {
+    if (!cancelled) {
+      setAdminError(err.message);
+      setAdminStatus('error');
+    }
+  }
+}
+
 
     loadAdminMembers();
 
