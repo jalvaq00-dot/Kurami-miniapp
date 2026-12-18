@@ -2438,19 +2438,26 @@ async function handleAddAvailability() {
               }
             />
 
-            {createTournamentError && (
-              <p className="tournament-error">
-                {createTournamentError}
-              </p>
-            )}
+           {createTournamentError && (
+  <p className="tournament-error" role="alert">
+    {createTournamentError}
+  </p>
+)}
 
+{createTournamentMessage && (
+  <p className="tournament-success" role="status">
+    {createTournamentMessage}
+  </p>
+)}
             <button
-              type="submit"
-              className="primary-button"
-              disabled={creatingTournament}
-            >
-              {creatingTournament ? 'CREANDO...' : 'PUBLICAR TORNEO'}
-            </button>
+  type="submit"
+  className="primary-button"
+  disabled={creatingTournament}
+>
+  {creatingTournament
+    ? 'CREANDO TORNEO...'
+    : 'PUBLICAR TORNEO'}
+</button>
           </form>
         )}
 
