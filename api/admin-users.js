@@ -198,7 +198,7 @@ const { data: target, error: targetError } = await supabase
       if (target.role === 'admin' && role !== 'admin') {
         const { count, error: countError } = await supabase
           .from('profiles')
-          .select('telegram_id', { count: 'exact', head: true })
+          .select('player_id', { count: 'exact', head: true })
           .eq('role', 'admin');
 
         if (countError) {
@@ -249,10 +249,6 @@ if (
         'Otros'
       ];
 
-      if (!Number.isSafeInteger(targetId) || targetId <= 0) {
-        return res.status(400).json({ error: 'Invalid member' });
-      }
-
       if (
         typeof nickname !== 'string' ||
         typeof specialty !== 'string' ||
@@ -278,7 +274,7 @@ if (
           updated_at: new Date().toISOString()
         })
 .eq('player_id', targetId)
-        .select('telegram_id, username, first_name, last_name, photo_url, display_name, nickname, specialty, bio, role, created_at')
+       .select('player_id, telegram_id, username, first_name, last_name, photo_url, display_name, nickname, specialty, bio, role, created_at')
         .single();
 
       if (updateError || !updated) {
