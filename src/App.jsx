@@ -777,57 +777,81 @@ async function saveProfile(event) {
 
 
   // Cambiar el rol de un miembro desde el servidor.
-  async function changeMemberRole(member, newRole) {
-    if (!isAdmin || !member.telegram_id || !newRole) return;
-    if (member.role === newRole) return;
 
-    setAdminSavingId(member.telegram_id);
-    setAdminMessage('');
-    setAdminError('');
+async function changeMemberRole(member, newRole) {
+  if (!isAdmin || !member.player_id || !newRole) return;
+  if (member.role === newRole) return;
 
-    try {
-      const response = await fetch('/api/admin-users', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          initData: tg?.initData,
-          action: 'set_role',
-          targetTelegramId: Number(member.telegram_id),
-          role: newRole,
-        }),
-      });
+  setAdminSavingId(member.player_id);
+  setAdminMessage('');
+  setAdminError('');
 
-      const result = await response.json();
+  try {
+    const headers = {
+      'Content-Type': 'application/json'
+    };
 
-      if (!response.ok) {
-        throw new Error(result.error || 'No se pudo cambiar el rol');
+    const body = {
+      action: 'set_role',
+      targetPlayerId: member.player_id,
+      role: newRole
+    };
+
+    if (tg?.initData) {
+      body.initData = tg.initData;
+    } else {
+      const {
+        data: { session },
+        error: sessionError
+      } = await supabase.auth.getSession();
+
+      if (sessionError) throw sessionError;
+
+      if (!session?.access_token) {
+        throw new Error('Tu sesión ha caducado. Inicia sesión de nuevo.');
       }
 
-      setAdminMembers((current) =>
-        current.map((item) =>
-          item.telegram_id === member.telegram_id
-            ? { ...item, role: result.member.role }
-            : item
-        )
-      );
-
-      setPlayers((current) =>
-        current.map((item) =>
-          item.telegram_id === member.telegram_id
-            ? { ...item, role: result.member.role }
-            : item
-        )
-      );
-
-      setAdminMessage(
-        `Rol actualizado correctamente para ${member.nickname || member.first_name || 'el miembro'}.`
-      );
-    } catch (err) {
-      setAdminError(err.message);
-    } finally {
-      setAdminSavingId(null);
+      headers.Authorization = `Bearer ${session.access_token}`;
     }
+
+    const response = await fetch('/api/admin-users', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body)
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || 'No se pudo cambiar el rol');
+    }
+
+    setAdminMembers((current) =>
+      current.map((item) =>
+        item.player_id === member.player_id
+          ? { ...item, role: result.member.role }
+          : item
+      )
+    );
+
+    setPlayers((current) =>
+      current.map((item) =>
+        item.player_id === member.player_id
+          ? { ...item, role: result.member.role }
+          : item
+      )
+    );
+
+    setAdminMessage(
+      `Rol actualizado correctamente para ${member.nickname || member.first_name || 'el miembro'}.`
+    );
+  } catch (err) {
+    setAdminError(err.message);
+  } finally {
+    setAdminSavingId(null);
   }
+}
+
     function startEditingMember(member) {
     setMemberNickname(member.nickname || '');
     setMemberSpecialty(member.specialty || '');
@@ -3703,13 +3727,12 @@ return (
                   .filter(Boolean).join(' ') ||
                 'Miembro Kurami';
 
-              const isCurrentAdmin =
-                String(member.telegram_id) === String(profile?.telegram_id);
-
+             const isCurrentAdmin =
+  member.player_id === profile?.player_id;
               return (
                 <article
                   className="admin-member"
-                  key={member.telegram_id}
+                  key={member.player_id}
                 >
                   <div className="player-avatar">
                     {member.photo_url ? (
@@ -3749,7 +3772,7 @@ return (
                         <select
                           className="admin-role-control"
                           value={member.role}
-                          disabled={adminSavingId === member.telegram_id}
+                          disabled={adminSavingId === member.player_id}
                           onChange={(event) =>
                             changeMemberRole(member, event.target.value)
                           }
