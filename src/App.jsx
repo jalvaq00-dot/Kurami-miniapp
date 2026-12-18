@@ -322,6 +322,7 @@ const [tournamentForm, setTournamentForm] = useState({
 });
 const [creatingTournament, setCreatingTournament] = useState(false);
 const [createTournamentError, setCreateTournamentError] = useState('');
+  const [createTournamentMessage, setCreateTournamentMessage] = useState('');
   async function tournamentApiRequest(payload) {
   const headers = {
     'Content-Type': 'application/json'
@@ -1029,43 +1030,48 @@ const adminStats = {
 };
 
 
+
 async function handleCreateTournament(event) {
   event.preventDefault();
 
+  if (creatingTournament) return;
+
   setCreatingTournament(true);
   setCreateTournamentError('');
+  setCreateTournamentMessage('');
 
   try {
     const response = await tournamentApiRequest({
-  action: 'create_tournament',
-  tournament: {
-    ...tournamentForm,
+      action: 'create_tournament',
+      tournament: {
+        ...tournamentForm,
 
-    starts_at: tournamentForm.starts_at
-      ? new Date(tournamentForm.starts_at).toISOString()
-      : null,
+        starts_at: tournamentForm.starts_at
+          ? new Date(tournamentForm.starts_at).toISOString()
+          : null,
 
-    registration_opens_at: tournamentForm.registration_opens_at
-      ? new Date(tournamentForm.registration_opens_at).toISOString()
-      : null,
+        registration_opens_at: tournamentForm.registration_opens_at
+          ? new Date(tournamentForm.registration_opens_at).toISOString()
+          : null,
 
-    registration_closes_at: tournamentForm.registration_closes_at
-      ? new Date(tournamentForm.registration_closes_at).toISOString()
-      : null,
+        registration_closes_at: tournamentForm.registration_closes_at
+          ? new Date(tournamentForm.registration_closes_at).toISOString()
+          : null,
 
-    max_participants: tournamentForm.max_participants
-      ? Number(tournamentForm.max_participants)
-      : null,
+        max_participants: tournamentForm.max_participants
+          ? Number(tournamentForm.max_participants)
+          : null,
 
-    league_legs: Number(tournamentForm.league_legs),
+        league_legs: Number(tournamentForm.league_legs),
 
-    swiss_rounds:
-      tournamentForm.pairing_system === 'swiss' &&
-      tournamentForm.swiss_rounds_mode === 'manual'
-        ? Number(tournamentForm.swiss_rounds)
-        : null
-  }
-});
+        swiss_rounds:
+          tournamentForm.pairing_system === 'swiss' &&
+          tournamentForm.swiss_rounds_mode === 'manual'
+            ? Number(tournamentForm.swiss_rounds)
+            : null
+      }
+    });
+
     const result = await response.json();
 
     if (!response.ok) {
@@ -1074,10 +1080,22 @@ async function handleCreateTournament(event) {
       );
     }
 
+    if (!result.tournament?.id) {
+      throw new Error(
+        'El servidor no confirmó el torneo creado.'
+      );
+    }
+
     setTournaments((previous) => [
       result.tournament,
-      ...previous
+      ...previous.filter(
+        (item) => item.id !== result.tournament.id
+      )
     ]);
+
+    setCreateTournamentMessage(
+      `El torneo "${result.tournament.name}" se ha creado correctamente.`
+    );
 
     setTournamentForm({
       name: '',
@@ -1092,8 +1110,6 @@ async function handleCreateTournament(event) {
       swiss_rounds_mode: 'auto',
       swiss_rounds: 3
     });
-
-    setShowTournamentForm(false);
 
   } catch (error) {
     console.error('Tournament creation failed:', error);
