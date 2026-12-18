@@ -864,6 +864,14 @@ const result = registrations.map((registration) => ({
   ...registration,
   player: profileMap.get(String(registration.player_id)) || null
 }));
+      
+return res.status(200).json({
+  success: true,
+  registrations: result
+});
+}
+
+      
     // APROBAR O RECHAZAR INSCRIPCIÓN
     if (action === 'review_registration') {
       if (
