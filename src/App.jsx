@@ -1092,6 +1092,8 @@ async function handleCreateTournament(event) {
         (item) => item.id !== result.tournament.id
       )
     ]);
+    setTournamentsStatus('success');
+setTournamentsError('');
 
     setCreateTournamentMessage(
       `El torneo "${result.tournament.name}" se ha creado correctamente.`
