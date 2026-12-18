@@ -305,24 +305,6 @@ const [registrationsStatus, setRegistrationsStatus] = useState('idle');
 const [registrationError, setRegistrationError] = useState('');
   // Formulario de creación de torneos
 const [showTournamentForm, setShowTournamentForm] = useState(false);
-useEffect(() => {
-  console.log(
-    'KURAMI DEBUG:',
-    {
-      showTournamentForm,
-      active,
-      creatingTournament,
-      createTournamentMessage,
-      createTournamentError
-    }
-  );
-}, [
-  showTournamentForm,
-  active,
-  creatingTournament,
-  createTournamentMessage,
-  createTournamentError
-]);
 const [tournamentForm, setTournamentForm] = useState({
   name: '',
   game: 'Pokémon Champions',
