@@ -357,6 +357,56 @@ const [createTournamentError, setCreateTournamentError] = useState('');
     body: JSON.stringify(body)
   });
 }
+  
+useEffect(() => {
+  if (
+    active !== 'torneos' ||
+    status !== 'authenticated'
+  ) {
+    return;
+  }
+
+  let cancelled = false;
+
+  async function loadTournaments() {
+    setTournamentsStatus('loading');
+    setTournamentsError('');
+
+    try {
+      const response = await tournamentApiRequest({
+        action: 'list_tournaments'
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          result.error || 'No se pudieron cargar los torneos'
+        );
+      }
+
+      if (!cancelled) {
+        setTournaments(result.tournaments || []);
+        setMyRegistrations(result.registrations || []);
+        setTournamentsStatus('success');
+      }
+    } catch (error) {
+      console.error('Error loading tournaments:', error);
+
+      if (!cancelled) {
+        setTournamentsError(error.message);
+        setTournamentsStatus('error');
+      }
+    }
+  }
+
+  loadTournaments();
+
+  return () => {
+    cancelled = true;
+  };
+}, [active, status]);
+
   async function executeTournamentMaintenance() {
   if (!maintenanceTarget || maintenanceLoading) return;
 
