@@ -153,63 +153,118 @@ export default async function handler(req, res) {
       TELEGRAM_BOT_TOKEN
     } = process.env;
 
-    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !TELEGRAM_BOT_TOKEN) {
-      return res.status(500).json({
-        error: 'Server configuration error'
-      });
+if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
+  return res.status(500).json({
+    error: 'Server configuration incomplete'
+  });
+}
+
+
+const {
+  initData,
+  action,
+  tournamentId
+} = req.body || {};
+
+if (action !== 'generate_initial_draw' || !tournamentId) {
+  return res.status(400).json({
+    error: 'Invalid request'
+  });
+}
+
+const supabase = createClient(
+  SUPABASE_URL,
+  SUPABASE_SECRET_KEY,
+  {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false
     }
+  }
+);
 
-    const {
-      initData,
-      action,
-      tournamentId
-    } = req.body || {};
+let operator = null;
+let operatorError = null;
 
-    if (
-      !initData ||
-      action !== 'generate_initial_draw' ||
-      !tournamentId
-    ) {
-      return res.status(400).json({
-        error: 'Invalid request'
-      });
-    }
+// AUTENTICACIÓN TELEGRAM
+if (typeof initData === 'string' && initData.length > 0) {
+  if (
+    initData.length > 10000 ||
+    !TELEGRAM_BOT_TOKEN
+  ) {
+    return res.status(401).json({
+      error: 'Invalid Telegram data'
+    });
+  }
 
-    const user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
+  const user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
 
-    if (!user?.id) {
-      return res.status(401).json({
-        error: 'Invalid Telegram authentication'
-      });
-    }
+  if (!user || !Number.isSafeInteger(user.id)) {
+    return res.status(401).json({
+      error: 'Telegram verification failed'
+    });
+  }
 
-    const supabase = createClient(
-      SUPABASE_URL,
-      SUPABASE_SECRET_KEY,
-      {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false
-        }
-      }
-    );
+  const result = await supabase
+    .from('profiles')
+    .select('player_id, telegram_id, auth_user_id, role')
+    .eq('telegram_id', user.id)
+    .single();
 
-    // Comprobar el rol del operador.
-    const { data: operator, error: operatorError } = await supabase
-      .from('profiles')
-      .select('telegram_id, role')
-      .eq('telegram_id', user.id)
-      .single();
+  operator = result.data;
+  operatorError = result.error;
 
-    if (
-      operatorError ||
-      !operator ||
-      !['admin', 'staff'].includes(operator.role)
-    ) {
-      return res.status(403).json({
-        error: 'Administrator or staff access required'
-      });
-    }
+// AUTENTICACIÓN WEB CON SUPABASE
+} else {
+  const authorization = req.headers.authorization || '';
+  const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
+
+  if (!tokenMatch) {
+    return res.status(401).json({
+      error: 'Authentication required'
+    });
+  }
+
+  const accessToken = tokenMatch[1];
+
+  const {
+    data: { user: authUser },
+    error: authError
+  } = await supabase.auth.getUser(accessToken);
+
+  if (authError || !authUser) {
+    return res.status(401).json({
+      error: 'Invalid or expired session'
+    });
+  }
+
+  const result = await supabase
+    .from('profiles')
+    .select('player_id, telegram_id, auth_user_id, role')
+    .eq('auth_user_id', authUser.id)
+    .single();
+
+  operator = result.data;
+  operatorError = result.error;
+}
+
+// COMPROBAR PERFIL Y PERMISOS
+if (
+  operatorError ||
+  !operator ||
+  !['admin', 'staff'].includes(operator.role)
+) {
+  return res.status(403).json({
+    error: 'Administrator or staff access required'
+  });
+}
+
+if (!operator.telegram_id) {
+  return res.status(403).json({
+    error: 'Operator Telegram profile required'
+  });
+}
+
 
     // Obtener el torneo.
     const { data: tournament, error: tournamentError } = await supabase
@@ -288,7 +343,7 @@ export default async function handler(req, res) {
         p_tournament_id: tournamentId,
         p_rounds: rounds,
         p_participant_order: shuffled,
-       p_generated_by: String(user.id),
+       p_generated_by: String(operator.telegram_id),
         p_initial_draw: true
       }
     );
