@@ -1369,17 +1369,43 @@ async function handleGenerateDraw(tournament) {
   setDrawError('');
 
   try {
-    const response = await fetch('/api/tournament-pairings', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        initData: tg?.initData,
-        action: 'generate_initial_draw',
-        tournamentId: tournament.id
-      })
-    });
+   
+const headers = {
+  'Content-Type': 'application/json'
+};
+
+const body = {
+  action: 'generate_initial_draw',
+  tournamentId: tournament.id
+};
+
+if (tg?.initData) {
+  body.initData = tg.initData;
+} else {
+  const {
+    data: { session },
+    error: sessionError
+  } = await supabase.auth.getSession();
+
+  if (sessionError) {
+    throw sessionError;
+  }
+
+  if (!session?.access_token) {
+    throw new Error(
+      'Tu sesión ha caducado. Inicia sesión de nuevo.'
+    );
+  }
+
+  headers.Authorization = `Bearer ${session.access_token}`;
+}
+
+const response = await fetch('/api/tournament-pairings', {
+  method: 'POST',
+  headers,
+  body: JSON.stringify(body)
+});
+
 
     const result = await response.json();
 
