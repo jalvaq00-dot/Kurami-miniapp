@@ -259,13 +259,6 @@ if (
   });
 }
 
-if (!operator.telegram_id) {
-  return res.status(403).json({
-    error: 'Operator Telegram profile required'
-  });
-}
-
-
     // Obtener el torneo.
     const { data: tournament, error: tournamentError } = await supabase
       .from('tournaments')
@@ -292,25 +285,25 @@ if (!operator.telegram_id) {
       });
     }
 
-    // Obtener únicamente las inscripciones aprobadas.
-    const { data: registrations, error: registrationsError } =
-      await supabase
-        .from('tournament_registrations')
-        .select('telegram_id')
-        .eq('tournament_id', tournamentId)
-        .eq('status', 'approved');
+   // Obtener únicamente las inscripciones aprobadas.
+const { data: registrations, error: registrationsError } =
+  await supabase
+    .from('tournament_registrations')
+    .select('player_id')
+    .eq('tournament_id', tournamentId)
+    .eq('status', 'approved');
 
-    if (registrationsError) {
-      throw registrationsError;
-    }
+if (registrationsError) {
+  throw registrationsError;
+}
 
-   const participants = (registrations || []).map(
-  (item) => String(item.telegram_id)
+const participants = (registrations || []).map(
+  (item) => item.player_id
 );
 
-    if (
+if (
   participants.length < 2 ||
-  participants.some((id) => !/^\d+$/.test(id)) ||
+  participants.some((id) => !id) ||
   new Set(participants).size !== participants.length
 ) {
   return res.status(400).json({
@@ -336,17 +329,17 @@ if (!operator.telegram_id) {
       });
     }
 
-    // Guardar el sorteo mediante la función transaccional de Supabase.
-    const { data: result, error: drawError } = await supabase.rpc(
-      'persist_tournament_rounds',
-      {
-        p_tournament_id: tournamentId,
-        p_rounds: rounds,
-        p_participant_order: shuffled,
-       p_generated_by: String(operator.telegram_id),
-        p_initial_draw: true
-      }
-    );
+ // Guardar el sorteo mediante los UUID de Kurami.
+const { data: result, error: drawError } = await supabase.rpc(
+  'persist_tournament_rounds_by_player',
+  {
+    p_tournament_id: tournamentId,
+    p_rounds: rounds,
+    p_participant_order: shuffled,
+    p_generated_by_player_id: operator.player_id,
+    p_initial_draw: true
+  }
+);
 
     if (drawError) {
       console.error('Tournament draw error:', drawError);
