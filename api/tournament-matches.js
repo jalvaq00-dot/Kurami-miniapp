@@ -170,17 +170,7 @@ if (profileError || !profile?.player_id) {
   });
 }
 
-    // Las acciones de escritura todavía utilizan las RPC antiguas.
-if (
-  action === 'submit_result' ||
-  action === 'judge_result' ||
-  action === 'start_match'
-) {
-  return res.status(409).json({
-    error: 'Esta acción está pendiente de migración a player_id'
-  });
-}
-    // Registrar el resultado enviado por un jugador.
+// Registrar o resolver el resultado de un enfrentamiento.
 if (action === 'submit_result' || action === 'judge_result') {
   if (
     !matchId ||
@@ -196,7 +186,6 @@ if (action === 'submit_result' || action === 'judge_result') {
     });
   }
 
-  // Solo admin y staff pueden resolver resultados.
   if (
     action === 'judge_result' &&
     !['admin', 'staff'].includes(profile.role)
@@ -208,13 +197,13 @@ if (action === 'submit_result' || action === 'judge_result') {
 
   const functionName =
     action === 'judge_result'
-      ? 'judge_tournament_match_result'
-      : 'submit_tournament_match_result';
+      ? 'judge_tournament_match_result_by_player'
+      : 'submit_tournament_match_result_by_player';
 
   const { data: result, error: resultError } =
     await supabase.rpc(functionName, {
       p_match_id: matchId,
-      p_actor_id: user.id,
+      p_actor_id: profile.player_id,
       p_player1_score: player1Score,
       p_player2_score: player2Score
     });
@@ -232,10 +221,8 @@ if (action === 'submit_result' || action === 'judge_result') {
     result
   });
 }
-    // Resolver el torneo a partir del enfrentamiento, si corresponde.
-let resolvedTournamentId = tournamentId || null;
 
-    // Iniciar un enfrentamiento con horario confirmado.
+// Iniciar un enfrentamiento.
 if (action === 'start_match') {
   if (!matchId) {
     return res.status(400).json({
@@ -244,9 +231,9 @@ if (action === 'start_match') {
   }
 
   const { data: startedMatch, error: startError } =
-    await supabase.rpc('start_tournament_match', {
+    await supabase.rpc('start_tournament_match_by_player', {
       p_match_id: matchId,
-      p_actor_id: user.id
+      p_actor_id: profile.player_id
     });
 
   if (startError) {
@@ -263,11 +250,15 @@ if (action === 'start_match') {
   });
 }
 
+// Resolver el torneo a partir del enfrentamiento.
+let resolvedTournamentId = tournamentId || null;
+
 if (matchId) {
   const { data: requestedMatch, error: requestedMatchError } =
     await supabase
       .from('tournament_matches')
-     .select('id, tournament_id, player1_id, player2_id')
+      .select('id, tournament_id, player1_id, player2_id')
+      .eq('id', matchId)
       .maybeSingle();
 
   if (requestedMatchError) {
@@ -280,7 +271,7 @@ if (matchId) {
     });
   }
 
-   if (
+  if (
     resolvedTournamentId &&
     resolvedTournamentId !== requestedMatch.tournament_id
   ) {
@@ -289,19 +280,18 @@ if (matchId) {
     });
   }
 
-  // Los jugadores solo pueden abrir sus propios enfrentamientos.
- if (
-  !['admin', 'staff'].includes(profile.role) &&
-  requestedMatch.player1_id !== profile.player_id &&
-  requestedMatch.player2_id !== profile.player_id
-) {
-  return res.status(403).json({
-    error: 'You cannot access this match'
-  });
-}
+  if (
+    !['admin', 'staff'].includes(profile.role) &&
+    requestedMatch.player1_id !== profile.player_id &&
+    requestedMatch.player2_id !== profile.player_id
+  ) {
+    return res.status(403).json({
+      error: 'You cannot access this match'
+    });
+  }
+
   resolvedTournamentId = requestedMatch.tournament_id;
 }
-
     // Comprobar que el torneo existe.
     const { data: tournament, error: tournamentError } = await supabase
       .from('tournaments')
