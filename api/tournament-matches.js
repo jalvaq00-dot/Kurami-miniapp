@@ -80,48 +80,106 @@ const {
 const hasTournamentId = typeof tournamentId === 'string';
 const hasMatchId = typeof matchId === 'string';
 
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 if (
-  !initData ||
   (!hasTournamentId && !hasMatchId) ||
-  (hasTournamentId && !/^[0-9a-f-]{36}$/i.test(tournamentId)) ||
-  (hasMatchId && !/^[0-9a-f-]{36}$/i.test(matchId))
+  (hasTournamentId && !uuidPattern.test(tournamentId)) ||
+  (hasMatchId && !uuidPattern.test(matchId))
 ) {
   return res.status(400).json({
     error: 'Invalid request'
   });
 }
 
-    const user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
-
-    if (!user?.id) {
-      return res.status(401).json({
-        error: 'Invalid Telegram authentication'
-      });
+const supabase = createClient(
+  SUPABASE_URL,
+  SUPABASE_SECRET_KEY,
+  {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false
     }
+  }
+);
 
-    const supabase = createClient(
-      SUPABASE_URL,
-      SUPABASE_SECRET_KEY,
-      {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false
-        }
-      }
-    );
+let profile = null;
+let profileError = null;
 
-    // Comprobar que el usuario existe.
-    const { data: profile, error: profileError } = await supabase
-      .from('profiles')
-      .select('telegram_id, role')
-      .eq('telegram_id', user.id)
-      .single();
+// AUTENTICACIÓN TELEGRAM
+if (typeof initData === 'string' && initData.length > 0) {
+  if (initData.length > 10000) {
+    return res.status(401).json({
+      error: 'Invalid Telegram data'
+    });
+  }
 
-    if (profileError || !profile) {
-      return res.status(403).json({
-        error: 'Profile not found'
-      });
-    }
+  const user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
+
+  if (!user || !Number.isSafeInteger(user.id)) {
+    return res.status(401).json({
+      error: 'Invalid Telegram authentication'
+    });
+  }
+
+  const result = await supabase
+    .from('profiles')
+    .select('player_id, telegram_id, role')
+    .eq('telegram_id', user.id)
+    .single();
+
+  profile = result.data;
+  profileError = result.error;
+
+// AUTENTICACIÓN WEB
+} else {
+  const authorization = req.headers.authorization || '';
+  const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
+
+  if (!tokenMatch) {
+    return res.status(401).json({
+      error: 'Authentication required'
+    });
+  }
+
+  const {
+    data: { user: authUser },
+    error: authError
+  } = await supabase.auth.getUser(tokenMatch[1]);
+
+  if (authError || !authUser) {
+    return res.status(401).json({
+      error: 'Invalid or expired session'
+    });
+  }
+
+  const result = await supabase
+    .from('profiles')
+    .select('player_id, telegram_id, role')
+    .eq('auth_user_id', authUser.id)
+    .single();
+
+  profile = result.data;
+  profileError = result.error;
+}
+
+if (profileError || !profile?.player_id) {
+  return res.status(403).json({
+    error: 'Profile not found'
+  });
+}
+
+    // Las acciones de escritura todavía utilizan las RPC antiguas.
+if (
+  action === 'submit_result' ||
+  action === 'judge_result' ||
+  action === 'start_match'
+) {
+  return res.status(409).json({
+    error: 'Esta acción está pendiente de migración a player_id'
+  });
+}
     // Registrar el resultado enviado por un jugador.
 if (action === 'submit_result' || action === 'judge_result') {
   if (
@@ -209,8 +267,7 @@ if (matchId) {
   const { data: requestedMatch, error: requestedMatchError } =
     await supabase
       .from('tournament_matches')
-      .select('id, tournament_id, player1_telegram_id, player2_telegram_id')
-.eq('id', matchId)
+     .select('id, tournament_id, player1_id, player2_id')
       .maybeSingle();
 
   if (requestedMatchError) {
@@ -233,16 +290,15 @@ if (matchId) {
   }
 
   // Los jugadores solo pueden abrir sus propios enfrentamientos.
-  if (
-    !['admin', 'staff'].includes(profile.role) &&
-    String(requestedMatch.player1_telegram_id) !== String(user.id) &&
-    String(requestedMatch.player2_telegram_id) !== String(user.id)
-  ) {
-    return res.status(403).json({
-      error: 'You cannot access this match'
-    });
-  }
-
+ if (
+  !['admin', 'staff'].includes(profile.role) &&
+  requestedMatch.player1_id !== profile.player_id &&
+  requestedMatch.player2_id !== profile.player_id
+) {
+  return res.status(403).json({
+    error: 'You cannot access this match'
+  });
+}
   resolvedTournamentId = requestedMatch.tournament_id;
 }
 
@@ -267,7 +323,7 @@ if (matchId) {
           .from('tournament_registrations')
           .select('status')
          .eq('tournament_id', resolvedTournamentId)
-          .eq('telegram_id', user.id)
+          .eq('player_id', profile.player_id)
           .maybeSingle();
 
       if (
@@ -299,11 +355,11 @@ if (matchId) {
       .eq('tournament_id', resolvedTournamentId);
 
     // Los jugadores solo reciben sus propios enfrentamientos.
-    if (!['admin', 'staff'].includes(profile.role)) {
-      matchesQuery = matchesQuery.or(
-        `player1_telegram_id.eq.${user.id},player2_telegram_id.eq.${user.id}`
-      );
-    }
+   if (!['admin', 'staff'].includes(profile.role)) {
+  matchesQuery = matchesQuery.or(
+    `player1_id.eq.${profile.player_id},player2_id.eq.${profile.player_id}`
+  );
+}
 
     const { data: matches, error: matchesError } = await matchesQuery
       .order('round_number', { ascending: true })
@@ -321,9 +377,8 @@ if (matchId) {
 
     // Los jugadores solo reciben sus propios BYEs.
     if (!['admin', 'staff'].includes(profile.role)) {
-      byesQuery = byesQuery.eq('telegram_id', user.id);
-    }
-
+  byesQuery = byesQuery.eq('player_id', profile.player_id);
+}
     const { data: byes, error: byesError } = await byesQuery
       .order('round_number', { ascending: true });
 
@@ -332,33 +387,36 @@ if (matchId) {
     }
 
     // Recuperar los perfiles de todos los participantes del sorteo.
-    const participantIds = new Set();
+const participantIds = new Set();
 
-    for (const match of matches || []) {
-      participantIds.add(String(match.player1_telegram_id));
-      participantIds.add(String(match.player2_telegram_id));
-    }
+for (const match of matches || []) {
+  if (match.player1_id) participantIds.add(match.player1_id);
+  if (match.player2_id) participantIds.add(match.player2_id);
+}
 
-    for (const bye of byes || []) {
-      participantIds.add(String(bye.telegram_id));
-    }
+for (const bye of byes || []) {
+  if (bye.player_id) participantIds.add(bye.player_id);
+}
 
-    const ids = [...participantIds];
+const ids = [...participantIds];
 
-    let profiles = [];
+let profiles = [];
 
-    if (ids.length > 0) {
-      const { data: profileData, error: profilesError } = await supabase
-        .from('profiles')
-        .select('telegram_id, nickname, display_name, first_name, username, photo_url')
-        .in('telegram_id', ids);
+if (ids.length > 0) {
+  const { data: profileData, error: profilesError } =
+    await supabase
+      .from('profiles')
+      .select(
+        'player_id, telegram_id, nickname, display_name, first_name, username, photo_url'
+      )
+      .in('player_id', ids);
 
-      if (profilesError) {
-        throw profilesError;
-      }
+  if (profilesError) {
+    throw profilesError;
+  }
 
-      profiles = profileData || [];
-    }
+  profiles = profileData || [];
+}
 
     return res.status(200).json({
       success: true,
