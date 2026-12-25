@@ -3,6 +3,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 
 function verifyTelegram(initData, botToken) {
+  if (!initData || !botToken) return null;
+
   const params = new URLSearchParams(initData);
   const receivedHash = params.get('hash');
 
@@ -11,8 +13,14 @@ function verifyTelegram(initData, botToken) {
   }
 
   const authDate = Number(params.get('auth_date'));
+  const now = Math.floor(Date.now() / 1000);
 
-  if (!authDate || Date.now() / 1000 - authDate > 86400) {
+  if (
+    !Number.isFinite(authDate) ||
+    !authDate ||
+    now - authDate > 86400 ||
+    authDate > now + 60
+  ) {
     return null;
   }
 
@@ -56,7 +64,6 @@ function validUUID(value) {
 function findAvailabilityMatches(player1Slots, player2Slots, deadline) {
   const SLOT_DURATION = 2 * 60 * 60 * 1000;
   const STEP_DURATION = 30 * 60 * 1000;
-
   const matches = new Map();
 
   for (const slot1 of player1Slots) {
@@ -70,9 +77,7 @@ function findAvailabilityMatches(player1Slots, player2Slots, deadline) {
       const overlapStart = Math.max(start1, start2);
       const overlapEnd = Math.min(end1, end2, deadline);
 
-      if (overlapEnd - overlapStart < SLOT_DURATION) {
-        continue;
-      }
+      if (overlapEnd - overlapStart < SLOT_DURATION) continue;
 
       let candidateStart =
         Math.ceil(overlapStart / STEP_DURATION) * STEP_DURATION;
@@ -95,14 +100,11 @@ function findAvailabilityMatches(player1Slots, player2Slots, deadline) {
   );
 }
 
-
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 
   if (req.method !== 'POST') {
-    return res.status(405).json({
-      error: 'Method not allowed'
-    });
+    return res.status(405).json({ error: 'Method not allowed' });
   }
 
   try {
@@ -112,50 +114,37 @@ export default async function handler(req, res) {
       TELEGRAM_BOT_TOKEN
     } = process.env;
 
-    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !TELEGRAM_BOT_TOKEN) {
+    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
       return res.status(500).json({
         error: 'Server configuration error'
       });
     }
 
     const {
-  initData,
-  action,
-  matchId,
-  availabilityFrom,
-  availabilityUntil,
-  slotStart,
-  slotEnd,
-  scheduleId,
+      initData,
+      action,
+      matchId,
+      availabilityFrom,
+      availabilityUntil,
+      slotStart,
+      slotEnd,
+      scheduleId,
       staffSlotStart,
-staffReason
-} = req.body || {};
+      staffReason
+    } = req.body || {};
 
-  const allowedActions = [
-  'get_schedule_data',
-  'add_availability',
-  'find_common_availability',
-  'create_schedule_proposal',
-  'accept_schedule',
-  'reject_schedule',
-  'staff_set_schedule'
-];
-    if (
-      !initData ||
-      !allowedActions.includes(action) ||
-      !validUUID(matchId)
-    ) {
-      return res.status(400).json({
-        error: 'Invalid request'
-      });
-    }
+    const allowedActions = [
+      'get_schedule_data',
+      'add_availability',
+      'find_common_availability',
+      'create_schedule_proposal',
+      'accept_schedule',
+      'reject_schedule',
+      'staff_set_schedule'
+    ];
 
-    const user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
-
-    if (!user?.id) {
-      return res.status(401).json({
-        error: 'Invalid Telegram authentication'
-      });
+    if (!allowedActions.includes(action) || !validUUID(matchId)) {
+      return res.status(400).json({ error: 'Invalid request' });
     }
 
     const supabase = createClient(
@@ -169,17 +158,73 @@ staffReason
       }
     );
 
-    const { data: profile, error: profileError } = await supabase
-      .from('profiles')
-      .select('telegram_id, role')
-      .eq('telegram_id', String(user.id))
-      .single();
+    // Autenticación: Telegram o sesión Supabase de Chrome.
+    let profile = null;
+    let profileError = null;
 
-    if (profileError || !profile) {
+    if (typeof initData === 'string' && initData.length > 0) {
+      const telegramUser = verifyTelegram(
+        initData,
+        TELEGRAM_BOT_TOKEN
+      );
+
+      if (!telegramUser?.id) {
+        return res.status(401).json({
+          error: 'Invalid Telegram authentication'
+        });
+      }
+
+      const result = await supabase
+        .from('profiles')
+        .select('player_id, telegram_id, auth_user_id, role')
+        .eq('telegram_id', String(telegramUser.id))
+        .maybeSingle();
+
+      profile = result.data;
+      profileError = result.error;
+    } else {
+      const authorization = req.headers.authorization || '';
+      const accessToken = authorization.startsWith('Bearer ')
+        ? authorization.slice(7).trim()
+        : '';
+
+      if (!accessToken) {
+        return res.status(401).json({
+          error: 'Authentication required'
+        });
+      }
+
+      const {
+        data: { user: authUser },
+        error: authError
+      } = await supabase.auth.getUser(accessToken);
+
+      if (authError || !authUser?.id) {
+        return res.status(401).json({
+          error: 'Invalid Supabase authentication'
+        });
+      }
+
+      const result = await supabase
+        .from('profiles')
+        .select('player_id, telegram_id, auth_user_id, role')
+        .eq('auth_user_id', authUser.id)
+        .maybeSingle();
+
+      profile = result.data;
+      profileError = result.error;
+    }
+
+    if (profileError) throw profileError;
+
+    if (!profile?.player_id || !validUUID(profile.player_id)) {
       return res.status(403).json({
-        error: 'Profile not found'
+        error: 'Player profile not found or not linked'
       });
     }
+
+    const playerId = profile.player_id;
+    const isStaff = ['admin', 'staff'].includes(profile.role);
 
     const { data: match, error: matchError } = await supabase
       .from('tournament_matches')
@@ -188,25 +233,23 @@ staffReason
       .single();
 
     if (matchError || !match) {
-      return res.status(404).json({
-        error: 'Match not found'
-      });
+      return res.status(404).json({ error: 'Match not found' });
     }
 
-    const userId = String(user.id);
+    const player1Id = match.player1_id;
+    const player2Id = match.player2_id;
 
     const isPlayer =
-      String(match.player1_telegram_id) === userId ||
-      String(match.player2_telegram_id) === userId;
-
-    const isStaff = ['admin', 'staff'].includes(profile.role);
+      playerId === player1Id ||
+      playerId === player2Id;
 
     if (!isPlayer && !isStaff) {
       return res.status(403).json({
         error: 'Match access required'
       });
     }
-      const { data: tournament, error: tournamentError } = await supabase
+
+    const { data: tournament, error: tournamentError } = await supabase
       .from('tournaments')
       .select('id, name, status, current_round')
       .eq('id', match.tournament_id)
@@ -225,230 +268,247 @@ staffReason
       .eq('round_number', match.round_number)
       .maybeSingle();
 
-        if (roundError) {
-      throw roundError;
+    if (roundError) throw roundError;
+
+    // Comprobar que ambos participantes tienen inscripción aprobada.
+    const { data: approvedRegistrations, error: registrationsError } =
+      await supabase
+        .from('tournament_registrations')
+        .select('player_id')
+        .eq('tournament_id', tournament.id)
+        .in('player_id', [player1Id, player2Id])
+        .eq('status', 'approved');
+
+    if (registrationsError) throw registrationsError;
+
+    const approvedPlayerIds = new Set(
+      (approvedRegistrations || []).map(item => item.player_id)
+    );
+
+    const bothPlayersApproved =
+      approvedPlayerIds.has(player1Id) &&
+      approvedPlayerIds.has(player2Id);
+
+    // El personal puede fijar directamente el horario.
+    if (action === 'staff_set_schedule') {
+      if (!isStaff) {
+        return res.status(403).json({
+          error: 'Administrator or staff access required'
+        });
+      }
+
+      const staffStartTime =
+        typeof staffSlotStart === 'string'
+          ? Date.parse(staffSlotStart)
+          : NaN;
+
+      if (
+        !Number.isFinite(staffStartTime) ||
+        staffStartTime <= Date.now()
+      ) {
+        return res.status(400).json({
+          error: 'Schedule start must be a valid future date'
+        });
+      }
+
+      if (
+        typeof staffReason !== 'string' ||
+        staffReason.trim().length < 3
+      ) {
+        return res.status(400).json({
+          error: 'A reason of at least 3 characters is required'
+        });
+      }
+
+      const { data: result, error: staffScheduleError } =
+        await supabase.rpc(
+          'staff_set_tournament_match_schedule_by_player',
+          {
+            p_match_id: matchId,
+            p_slot_start: new Date(staffStartTime).toISOString(),
+            p_actor_id: playerId,
+            p_reason: staffReason.trim()
+          }
+        );
+
+      if (staffScheduleError) {
+        console.error('Staff schedule error:', staffScheduleError);
+
+        return res.status(400).json({
+          error: staffScheduleError.message ||
+            'Could not set match schedule'
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        result
+      });
     }
-   
-if (action === 'staff_set_schedule') {
-  if (!isStaff) {
-    return res.status(403).json({
-      error: 'Administrator or staff access required'
-    });
-  }
 
-  const staffStartTime =
-    typeof staffSlotStart === 'string'
-      ? Date.parse(staffSlotStart)
-      : NaN;
+    // Aceptar una propuesta de horario.
+    if (action === 'accept_schedule') {
+      if (!isPlayer) {
+        return res.status(403).json({
+          error: 'Only match participants can accept a schedule'
+        });
+      }
 
-  if (
-    !Number.isFinite(staffStartTime) ||
-    staffStartTime <= Date.now()
-  ) {
-    return res.status(400).json({
-      error: 'Schedule start must be a valid future date'
-    });
-  }
+      if (!validUUID(scheduleId)) {
+        return res.status(400).json({
+          error: 'Invalid schedule ID'
+        });
+      }
 
-  if (
-    typeof staffReason !== 'string' ||
-    staffReason.trim().length < 3
-  ) {
-    return res.status(400).json({
-      error: 'A reason of at least 3 characters is required'
-    });
-  }
+      if (!approvedPlayerIds.has(playerId)) {
+        return res.status(403).json({
+          error: 'Approved registration required'
+        });
+      }
 
-  const { data: result, error: staffScheduleError } =
-    await supabase.rpc('staff_set_tournament_match_schedule', {
-      p_match_id: matchId,
-      p_slot_start: new Date(staffSlotStart).toISOString(),
-      p_actor_id: userId,
-      p_reason: staffReason.trim()
-    });
+      const { data: result, error: acceptError } =
+        await supabase.rpc(
+          'accept_tournament_match_schedule_by_player',
+          {
+            p_match_id: matchId,
+            p_schedule_id: scheduleId,
+            p_actor_id: playerId
+          }
+        );
 
-  if (staffScheduleError) {
-    console.error('Staff schedule error:', staffScheduleError);
+      if (acceptError) {
+        console.error('Schedule acceptance error:', acceptError);
 
-    return res.status(400).json({
-      error: 'Could not set match schedule'
-    });
-  }
+        return res.status(400).json({
+          error: acceptError.message || 'Could not accept schedule'
+        });
+      }
 
-  return res.status(200).json({
-    success: true,
-    result
-  });
-}
+      return res.status(200).json({
+        success: true,
+        result
+      });
+    }
 
-if (action === 'accept_schedule') {
-  if (!isPlayer) {
-    return res.status(403).json({
-      error: 'Only match participants can accept a schedule'
-    });
-  }
+    // Rechazar una propuesta de horario.
+    if (action === 'reject_schedule') {
+      if (!isPlayer) {
+        return res.status(403).json({
+          error: 'Only match participants can reject a schedule'
+        });
+      }
 
-  if (!validUUID(scheduleId)) {
-    return res.status(400).json({
-      error: 'Invalid schedule ID'
-    });
-  }
+      if (!validUUID(scheduleId)) {
+        return res.status(400).json({
+          error: 'Invalid schedule ID'
+        });
+      }
 
-  const { data: registration, error: registrationError } =
-    await supabase
-      .from('tournament_registrations')
-      .select('status')
-      .eq('tournament_id', match.tournament_id)
-      .eq('telegram_id', userId)
-      .maybeSingle();
+      if (!approvedPlayerIds.has(playerId)) {
+        return res.status(403).json({
+          error: 'Approved registration required'
+        });
+      }
 
-  if (registrationError) {
-    console.error('Registration lookup error:', registrationError);
+      const { data: result, error: rejectError } =
+        await supabase.rpc(
+          'reject_tournament_match_schedule_by_player',
+          {
+            p_match_id: matchId,
+            p_schedule_id: scheduleId,
+            p_actor_id: playerId
+          }
+        );
 
-    return res.status(500).json({
-      error: 'Could not verify registration'
-    });
-  }
+      if (rejectError) {
+        console.error('Schedule rejection error:', rejectError);
 
-  if (!registration || registration.status !== 'approved') {
-    return res.status(403).json({
-      error: 'Approved registration required'
-    });
-  }
+        return res.status(400).json({
+          error: rejectError.message || 'Could not reject schedule'
+        });
+      }
 
-  const { data: result, error: acceptError } =
-    await supabase.rpc('accept_tournament_match_schedule', {
-      p_match_id: matchId,
-      p_schedule_id: scheduleId,
-      p_actor_id: userId
-    });
+      return res.status(200).json({
+        success: true,
+        result
+      });
+    }
 
-  if (acceptError) {
-    console.error('Schedule acceptance error:', acceptError);
+    // Cargar disponibilidades y datos del horario.
+    const [
+      availabilityResult,
+      schedulesResult,
+      eventsResult,
+      checkinsResult
+    ] = await Promise.all([
+      supabase
+        .from('tournament_match_availability')
+        .select('*')
+        .eq('match_id', matchId)
+        .eq('is_active', true)
+        .order('available_from', { ascending: true }),
 
-    return res.status(400).json({
-      error: acceptError.message || 'Could not accept schedule'
-    });
-  }
+      supabase
+        .from('tournament_match_schedules')
+        .select('*')
+        .eq('match_id', matchId)
+        .in('status', ['proposed', 'confirmed'])
+        .order('created_at', { ascending: false }),
 
-  return res.status(200).json({
-    success: true,
-    result
-  });
-}
-    
-if (action === 'reject_schedule') {
-  if (!isPlayer) {
-    return res.status(403).json({
-      error: 'Only match participants can reject a schedule'
-    });
-  }
+      supabase
+        .from('tournament_match_schedule_events')
+        .select('*')
+        .eq('match_id', matchId)
+        .order('created_at', { ascending: true }),
 
-  if (!validUUID(scheduleId)) {
-    return res.status(400).json({
-      error: 'Invalid schedule ID'
-    });
-  }
+      supabase
+        .from('tournament_match_checkins')
+        .select('*')
+        .eq('match_id', matchId)
+    ]);
 
-  const { data: registration, error: registrationError } =
-    await supabase
-      .from('tournament_registrations')
-      .select('status')
-      .eq('tournament_id', match.tournament_id)
-      .eq('telegram_id', userId)
-      .maybeSingle();
+    if (
+      availabilityResult.error ||
+      schedulesResult.error ||
+      eventsResult.error ||
+      checkinsResult.error
+    ) {
+      console.error('Schedule data loading error:', {
+        availability: availabilityResult.error,
+        schedules: schedulesResult.error,
+        events: eventsResult.error,
+        checkins: checkinsResult.error
+      });
 
-  if (registrationError) {
-    console.error('Registration lookup error:', registrationError);
+      throw new Error('Could not load match schedule data');
+    }
 
-    return res.status(500).json({
-      error: 'Could not verify registration'
-    });
-  }
+    const availability = availabilityResult.data || [];
+    const schedules = schedulesResult.data || [];
+    const scheduleEvents = eventsResult.data || [];
+    const checkins = checkinsResult.data || [];
 
-  if (!registration || registration.status !== 'approved') {
-    return res.status(403).json({
-      error: 'Approved registration required'
-    });
-  }
+    // Cada jugador solo puede consultar sus propias disponibilidades.
+    const visibleAvailability = isStaff
+      ? availability
+      : availability.filter(item => item.player_id === playerId);
 
-  const { data: result, error: rejectError } =
-    await supabase.rpc('reject_tournament_match_schedule', {
-      p_match_id: matchId,
-      p_schedule_id: scheduleId,
-      p_actor_id: userId
-    });
+    if (action === 'get_schedule_data') {
+      return res.status(200).json({
+        success: true,
+        match,
+        tournament,
+        round,
+        availability: visibleAvailability,
+        schedules,
+        events: scheduleEvents,
+        scheduleEvents,
+        checkins
+      });
+    }
 
-  if (rejectError) {
-    console.error('Schedule rejection error:', rejectError);
-
-    return res.status(400).json({
-      error: rejectError.message || 'Could not reject schedule'
-    });
-  }
-
-  return res.status(200).json({
-    success: true,
-    result
-  });
-}
-
-
-  if (action === 'get_schedule_data') {
-  const [
-    availabilityResult,
-    schedulesResult,
-    eventsResult
-  ] = await Promise.all([
-    supabase
-      .from('tournament_match_availability')
-      .select('*')
-      .eq('match_id', matchId)
-      .eq('is_active', true)
-      .order('available_from', { ascending: true }),
-
-    supabase
-      .from('tournament_match_schedules')
-      .select('*')
-      .eq('match_id', matchId)
-      .order('schedule_version', { ascending: false }),
-
-    supabase
-      .from('tournament_match_schedule_events')
-      .select('*')
-      .eq('match_id', matchId)
-      .order('created_at', { ascending: true })
-  ]);
-
-  if (
-    availabilityResult.error ||
-    schedulesResult.error ||
-    eventsResult.error
-  ) {
-    console.error('Schedule data loading error:', {
-      availability: availabilityResult.error,
-      schedules: schedulesResult.error,
-      events: eventsResult.error
-    });
-
-    return res.status(500).json({
-      error: 'Could not load match schedule data'
-    });
-  }
-
-  return res.status(200).json({
-    success: true,
-    match,
-    tournament,
-    round,
-    availability: availabilityResult.data || [],
-    schedules: schedulesResult.data || [],
-    events: eventsResult.data || []
-  });
-}
-        // Registrar disponibilidad individual.
+    // Registrar disponibilidad individual.
     if (action === 'add_availability') {
-
       if (!isPlayer) {
         return res.status(403).json({
           error: 'Only match participants can submit availability'
@@ -464,31 +524,8 @@ if (action === 'reject_schedule') {
           error: 'Match is not available for scheduling'
         });
       }
-            const { data: approvedRegistrations, error: registrationsError } =
-        await supabase
-          .from('tournament_registrations')
-          .select('telegram_id')
-          .eq('tournament_id', tournament.id)
-          .in('telegram_id', [
-            match.player1_telegram_id,
-            match.player2_telegram_id
-          ])
-          .eq('status', 'approved');
 
-      if (registrationsError) {
-        throw registrationsError;
-      }
-
-      const approvedPlayerIds = new Set(
-        (approvedRegistrations || []).map(item =>
-          String(item.telegram_id)
-        )
-      );
-
-      if (
-        !approvedPlayerIds.has(String(match.player1_telegram_id)) ||
-        !approvedPlayerIds.has(String(match.player2_telegram_id))
-      ) {
+      if (!bothPlayersApproved || !approvedPlayerIds.has(playerId)) {
         return res.status(403).json({
           error: 'Both match participants must have approved registrations'
         });
@@ -521,39 +558,19 @@ if (action === 'reject_schedule') {
         });
       }
 
-      const { data: registration, error: registrationError } =
-        await supabase
-          .from('tournament_registrations')
-          .select('status')
-          .eq('tournament_id', match.tournament_id)
-          .eq('telegram_id', userId)
-          .maybeSingle();
-
-      if (
-        registrationError ||
-        !registration ||
-        registration.status !== 'approved'
-      ) {
-        return res.status(403).json({
-          error: 'Approved registration required'
-        });
-      }
-
       const { data: savedAvailability, error: saveError } =
         await supabase
           .from('tournament_match_availability')
           .insert({
             match_id: matchId,
-            player_telegram_id: userId,
+            player_id: playerId,
             available_from: new Date(startTime).toISOString(),
             available_until: new Date(endTime).toISOString()
           })
           .select()
           .single();
 
-      if (saveError) {
-        throw saveError;
-      }
+      if (saveError) throw saveError;
 
       return res.status(201).json({
         success: true,
@@ -561,78 +578,45 @@ if (action === 'reject_schedule') {
       });
     }
 
-    const { data: availability, error: availabilityError } = await supabase
-      .from('tournament_match_availability')
-      .select('*')
-      .eq('match_id', matchId)
-      .eq('is_active', true);
-
-    if (availabilityError) {
-      throw availabilityError;
+    // Las acciones restantes requieren que la ronda esté activa.
+    if (
+      tournament.status !== 'in_progress' ||
+      !round ||
+      round.status !== 'in_progress' ||
+      !round.deadline_at
+    ) {
+      return res.status(400).json({
+        error: 'Round deadline is not configured'
+      });
     }
-        if (action === 'find_common_availability') {
 
-            if (
-        tournament.status !== 'in_progress' ||
-        !round ||
-        !round.deadline_at ||
-        round.status !== 'in_progress'
-      ) {
-        return res.status(400).json({
-          error: 'Round deadline is not configured'
-        });
-      }
+    if (match.status !== 'scheduled' || match.result_status !== 'pending') {
+      return res.status(400).json({
+        error: 'Match is not available for scheduling'
+      });
+    }
 
-      if (match.status !== 'scheduled' || match.result_status !== 'pending') {
-        return res.status(400).json({
-          error: 'Match is not available for scheduling'
-        });
-      }
-                const { data: approvedRegistrations, error: registrationsError } =
-        await supabase
-          .from('tournament_registrations')
-          .select('telegram_id')
-          .eq('tournament_id', tournament.id)
-          .in('telegram_id', [
-            match.player1_telegram_id,
-            match.player2_telegram_id
-          ])
-          .eq('status', 'approved');
+    if (!bothPlayersApproved) {
+      return res.status(403).json({
+        error: 'Both match participants must have approved registrations'
+      });
+    }
 
-      if (registrationsError) {
-        throw registrationsError;
-      }
+    const deadlineTime = Date.parse(round.deadline_at);
 
-      const approvedPlayerIds = new Set(
-        (approvedRegistrations || []).map(item =>
-          String(item.telegram_id)
-        )
-      );
+    const player1Slots = availability.filter(
+      item => item.player_id === player1Id
+    );
 
-      if (
-        !approvedPlayerIds.has(String(match.player1_telegram_id)) ||
-        !approvedPlayerIds.has(String(match.player2_telegram_id))
-      ) {
-        return res.status(403).json({
-          error: 'Both match participants must have approved registrations'
-        });
-      }
+    const player2Slots = availability.filter(
+      item => item.player_id === player2Id
+    );
 
-      const player1Id = String(match.player1_telegram_id);
-      const player2Id = String(match.player2_telegram_id);
-
-      const player1Slots = (availability || []).filter(
-        item => String(item.player_telegram_id) === player1Id
-      );
-
-      const player2Slots = (availability || []).filter(
-        item => String(item.player_telegram_id) === player2Id
-      );
-
+    if (action === 'find_common_availability') {
       const commonSlots = findAvailabilityMatches(
         player1Slots,
         player2Slots,
-        Date.parse(round.deadline_at)
+        deadlineTime
       );
 
       return res.status(200).json({
@@ -640,31 +624,23 @@ if (action === 'reject_schedule') {
         commonSlots
       });
     }
-    
-    if (action === 'create_schedule_proposal') {
 
+    // Crear una propuesta de horario basada en disponibilidad compartida.
+    if (action === 'create_schedule_proposal') {
       if (!isPlayer) {
         return res.status(403).json({
           error: 'Only match participants can propose a schedule'
         });
       }
 
-      if (
-        match.status !== 'scheduled' ||
-        match.result_status !== 'pending' ||
-        tournament.status !== 'in_progress' ||
-        !round ||
-        round.status !== 'in_progress' ||
-        !round.deadline_at
-      ) {
-        return res.status(400).json({
-          error: 'Match is not available for scheduling'
+      if (!approvedPlayerIds.has(playerId)) {
+        return res.status(403).json({
+          error: 'Approved registration required'
         });
       }
 
       const startTime = Date.parse(slotStart);
       const endTime = Date.parse(slotEnd);
-      const deadlineTime = Date.parse(round.deadline_at);
 
       if (
         !Number.isFinite(startTime) ||
@@ -678,18 +654,9 @@ if (action === 'reject_schedule') {
         });
       }
 
-      
-      const { data: pendingProposal, error: pendingProposalError } =
-        await supabase
-          .from('tournament_match_schedules')
-          .select('id')
-          .eq('match_id', matchId)
-          .eq('status', 'proposed')
-          .maybeSingle();
-
-      if (pendingProposalError) {
-        throw pendingProposalError;
-      }
+      const pendingProposal = schedules.find(
+        item => item.status === 'proposed'
+      );
 
       if (pendingProposal) {
         return res.status(409).json({
@@ -697,32 +664,19 @@ if (action === 'reject_schedule') {
         });
       }
 
-     const { data: latestSchedule, error: latestScheduleError } =
-  await supabase
-    .from('tournament_match_schedules')
-    .select('schedule_version')
-    .eq('match_id', matchId)
-    .order('schedule_version', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+      const { data: latestSchedule, error: latestScheduleError } =
+        await supabase
+          .from('tournament_match_schedules')
+          .select('schedule_version')
+          .eq('match_id', matchId)
+          .order('schedule_version', { ascending: false })
+          .limit(1)
+          .maybeSingle();
 
-if (latestScheduleError) {
-  throw latestScheduleError;
-}
+      if (latestScheduleError) throw latestScheduleError;
 
-const nextScheduleVersion =
-  (latestSchedule?.schedule_version || 0) + 1;
-
-const player1Id = String(match.player1_telegram_id);
-      const player2Id = String(match.player2_telegram_id);
-
-      const player1Slots = (availability || []).filter(
-        item => String(item.player_telegram_id) === player1Id
-      );
-
-      const player2Slots = (availability || []).filter(
-        item => String(item.player_telegram_id) === player2Id
-      );
+      const nextScheduleVersion =
+        (latestSchedule?.schedule_version || 0) + 1;
 
       const commonSlots = findAvailabilityMatches(
         player1Slots,
@@ -741,11 +695,11 @@ const player1Id = String(match.player1_telegram_id);
         });
       }
 
+      const now = new Date().toISOString();
+
       const confirmationFields = {
-        player1_confirmed_at:
-          userId === player1Id ? new Date().toISOString() : null,
-        player2_confirmed_at:
-          userId === player2Id ? new Date().toISOString() : null
+        player1_confirmed_at: playerId === player1Id ? now : null,
+        player2_confirmed_at: playerId === player2Id ? now : null
       };
 
       const { data: newSchedule, error: scheduleError } =
@@ -756,8 +710,8 @@ const player1Id = String(match.player1_telegram_id);
             slot_start: selectedSlot.slot_start,
             slot_end: selectedSlot.slot_end,
             status: 'proposed',
-            proposed_by: userId,
-           schedule_version: nextScheduleVersion,
+            proposed_by_player_id: playerId,
+            schedule_version: nextScheduleVersion,
             ...confirmationFields
           })
           .select()
@@ -778,9 +732,9 @@ const player1Id = String(match.player1_telegram_id);
         .insert({
           match_id: matchId,
           schedule_id: newSchedule.id,
-          actor_telegram_id: userId,
+          actor_player_id: playerId,
           event_type: 'schedule_proposed',
-                    event_data: {
+          event_data: {
             slot_start: selectedSlot.slot_start,
             slot_end: selectedSlot.slot_end,
             schedule_version: nextScheduleVersion
@@ -790,9 +744,7 @@ const player1Id = String(match.player1_telegram_id);
       if (eventError) {
         await supabase
           .from('tournament_match_schedules')
-          .update({
-            status: 'cancelled'
-          })
+          .update({ status: 'cancelled' })
           .eq('id', newSchedule.id);
 
         throw eventError;
@@ -804,61 +756,15 @@ const player1Id = String(match.player1_telegram_id);
       });
     }
 
-
-    const { data: schedules, error: schedulesError } = await supabase
-      .from('tournament_match_schedules')
-      .select('*')
-      .eq('match_id', matchId)
-      .in('status', ['proposed', 'confirmed'])
-      .order('created_at', { ascending: false });
-
-    if (schedulesError) {
-      throw schedulesError;
-    }
-
-    const { data: checkins, error: checkinsError } = await supabase
-      .from('tournament_match_checkins')
-      .select('*')
-      .eq('match_id', matchId);
-
-    if (checkinsError) {
-      throw checkinsError;
-    }
-
-    const { data: scheduleEvents, error: eventsError } = await supabase
-      .from('tournament_match_schedule_events')
-      .select('*')
-      .eq('match_id', matchId)
-      .order('created_at', { ascending: true });
-
-    if (eventsError) {
-      throw eventsError;
-    }
-
-    // Los jugadores solo reciben sus propias disponibilidades.
-    // Admin y staff pueden consultar las de ambos.
-    const visibleAvailability = isStaff
-      ? availability || []
-      : (availability || []).filter(
-          item => String(item.player_telegram_id) === userId
-        );
-
-    return res.status(200).json({
-      success: true,
-      tournament,
-      round,
-      match,
-      availability: visibleAvailability,
-      schedules: schedules || [],
-      checkins: checkins || [],
-      scheduleEvents: scheduleEvents || []
+    return res.status(400).json({
+      error: 'Unsupported action'
     });
 
   } catch (error) {
     console.error('Tournament scheduling error:', error);
 
     return res.status(500).json({
-      error: 'Internal server error'
+      error: error.message || 'Internal server error'
     });
   }
 }
