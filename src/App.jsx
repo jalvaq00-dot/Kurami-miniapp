@@ -1551,13 +1551,33 @@ async function handleViewTournamentDraw(tournament) {
   setDrawLoading(true);
 
   try {
+    const initData = tg?.initData || '';
+
+    const headers = {
+      'Content-Type': 'application/json'
+    };
+
+    // Autenticación desde Chrome o navegador web.
+    if (!initData) {
+      const {
+        data: { session },
+        error: sessionError
+      } = await supabase.auth.getSession();
+
+      if (sessionError || !session?.access_token) {
+        throw new Error(
+          'Tu sesión ha caducado. Inicia sesión de nuevo.'
+        );
+      }
+
+      headers.Authorization = `Bearer ${session.access_token}`;
+    }
+
     const response = await fetch('/api/tournament-matches', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
+      headers,
       body: JSON.stringify({
-        initData: tg?.initData,
+        initData,
         tournamentId: tournament.id
       })
     });
@@ -1566,7 +1586,8 @@ async function handleViewTournamentDraw(tournament) {
 
     if (!response.ok) {
       throw new Error(
-        result.error || 'No se pudieron cargar los enfrentamientos'
+        result.error ||
+        'No se pudieron cargar los enfrentamientos'
       );
     }
 
