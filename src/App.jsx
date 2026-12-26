@@ -1608,28 +1608,12 @@ async function loadMatchSchedule(matchId) {
   setMatchScheduleData(null);
 
   try {
-    const response = await fetch('/api/tournament-scheduling', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        initData: tg?.initData,
-        action: 'get_schedule_data',
-        matchId
-      })
+    const result = await schedulingApiRequest({
+      action: 'get_schedule_data',
+      matchId
     });
 
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        result.error || 'No se pudieron cargar los horarios'
-      );
-    }
-
     setMatchScheduleData(result);
-
   } catch (error) {
     console.error('Match schedule loading failed:', error);
     setScheduleError(error.message);
@@ -1812,12 +1796,51 @@ async function handleViewIncomingMatch(matchId) {
   selectedDrawTournament,
   drawLoading
 ]);
+  async function schedulingApiRequest(payload) {
+  const headers = {
+    'Content-Type': 'application/json'
+  };
+
+  const initData = tg?.initData || '';
+
+  if (!initData) {
+    const {
+      data: { session },
+      error
+    } = await supabase.auth.getSession();
+
+    if (error || !session?.access_token) {
+      throw new Error('Debes iniciar sesión para gestionar los horarios.');
+    }
+
+    headers.Authorization = `Bearer ${session.access_token}`;
+  }
+
+  const response = await fetch('/api/tournament-scheduling', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      ...payload,
+      initData
+    })
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.error || 'Error al gestionar los horarios.');
+  }
+
+  return result;
+}
   
 async function handleAddAvailability() {
   if (!selectedScheduleMatch) return;
 
   if (!availabilityFrom || !availabilityUntil) {
-    setScheduleError('Debes indicar el inicio y el final de tu disponibilidad.');
+    setScheduleError(
+      'Debes indicar el inicio y el final de tu disponibilidad.'
+    );
     return;
   }
 
@@ -1834,25 +1857,12 @@ async function handleAddAvailability() {
   setScheduleMessage('');
 
   try {
-    const response = await fetch('/api/tournament-scheduling', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        initData: tg?.initData,
-        action: 'add_availability',
-        matchId: selectedScheduleMatch.id,
-        availabilityFrom,
-        availabilityUntil
-      })
+    await schedulingApiRequest({
+      action: 'add_availability',
+      matchId: selectedScheduleMatch.id,
+      availabilityFrom,
+      availabilityUntil
     });
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(result.error || 'No se pudo registrar la disponibilidad.');
-    }
 
     setAvailabilityFrom('');
     setAvailabilityUntil('');
