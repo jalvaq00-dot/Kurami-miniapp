@@ -1877,7 +1877,7 @@ async function handleAddAvailability() {
     setScheduleActionLoading(false);
   }
 }
-  async function handleFindCommonAvailability() {
+async function handleFindCommonAvailability() {
   if (!selectedScheduleMatch) return;
 
   setScheduleActionLoading(true);
@@ -1887,25 +1887,10 @@ async function handleAddAvailability() {
   setSelectedCommonSlot(null);
 
   try {
-    const response = await fetch('/api/tournament-scheduling', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        initData: tg?.initData,
-        action: 'find_common_availability',
-        matchId: selectedScheduleMatch.id
-      })
+    const result = await schedulingApiRequest({
+      action: 'find_common_availability',
+      matchId: selectedScheduleMatch.id
     });
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        result.error || 'No se pudieron buscar horarios coincidentes.'
-      );
-    }
 
     setCommonScheduleSlots(result.commonSlots || []);
 
