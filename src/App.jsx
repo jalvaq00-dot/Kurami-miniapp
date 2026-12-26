@@ -2007,18 +2007,19 @@ async function handleFindCommonAvailability() {
   }
 }
 
-  function getSchedulePlayerName(telegramId) {
+ function getSchedulePlayerName(playerId) {
+  if (!playerId) return 'Jugador sin asignar';
+
   const player = tournamentDrawData?.profiles?.find(
-    (item) =>
-      String(item.telegram_id) === String(telegramId)
+    (item) => String(item.player_id) === String(playerId)
   );
 
   return (
     player?.nickname ||
     player?.display_name ||
-    player?.first_name ||
+    [player?.first_name, player?.last_name].filter(Boolean).join(' ') ||
     player?.username ||
-    `Jugador ${telegramId}`
+    `Jugador ${playerId}`
   );
 }
 
@@ -3219,11 +3220,11 @@ return (
       <div className="admin-modal-content">
         <p>
           <strong>
-          {getSchedulePlayerName(selectedScheduleMatch.player1_telegram_id)}
+          {getSchedulePlayerName(selectedScheduleMatch.player1_id)}
           </strong>
           {' VS '}
           <strong>
-            {getSchedulePlayerName(selectedScheduleMatch.player2_telegram_id)}
+            {getSchedulePlayerName(selectedScheduleMatch.player2_id)}
           </strong>
         </p>
         <h3>REGISTRAR MI DISPONIBILIDAD</h3>
@@ -3287,7 +3288,7 @@ return (
       <article key={item.id}>
         <p>
           <strong>
-            {getSchedulePlayerName(item.player_telegram_id)}
+            {getSchedulePlayerName(item.player_id)}
           </strong>
         </p>
 
@@ -3415,7 +3416,7 @@ return (
       <h3>REGISTRAR RESULTADO</h3>
 
       <p>
-        {getSchedulePlayerName(selectedScheduleMatch.player1_telegram_id)}
+        {getSchedulePlayerName(selectedScheduleMatch.player1_id)}
       </p>
       <input
         type="number"
@@ -3427,7 +3428,7 @@ return (
       />
 
       <p>
-        {getSchedulePlayerName(selectedScheduleMatch.player2_telegram_id)}
+        {getSchedulePlayerName(selectedScheduleMatch.player2_id)}
       </p>
       <input
         type="number"
@@ -3492,24 +3493,27 @@ return (
                   bye.round_number === round.round_number
               );
 
-            function getPlayer(telegramId) {
-              return tournamentDrawData.profiles.find(
-                (player) =>
-                  String(player.telegram_id) === String(telegramId)
-              );
-            }
+            function getPlayer(playerId) {
+  if (!playerId) return null;
 
-            function getPlayerName(telegramId) {
-              const player = getPlayer(telegramId);
+  return tournamentDrawData.profiles.find(
+    (player) => String(player.player_id) === String(playerId)
+  );
+}
 
-              return (
-                player?.nickname ||
-                player?.display_name ||
-                player?.first_name ||
-                player?.username ||
-                `Jugador ${telegramId}`
-              );
-            }
+function getPlayerName(playerId) {
+  if (!playerId) return 'Jugador sin asignar';
+
+  const player = getPlayer(playerId);
+
+  return (
+    player?.nickname ||
+    player?.display_name ||
+    [player?.first_name, player?.last_name].filter(Boolean).join(' ') ||
+    player?.username ||
+    `Jugador ${playerId}`
+  );
+}
          
             return (
               <div
@@ -3544,7 +3548,7 @@ return (
 >
                     <div>
                       <strong>
-                        {getPlayerName(match.player1_telegram_id)}
+                        {getPlayerName(match.player1_id)}
                       </strong>
 
                       <span>
@@ -3558,7 +3562,7 @@ return (
 
                     <div>
                       <strong>
-                        {getPlayerName(match.player2_telegram_id)}
+                        {getPlayerName(match.player2_id)}
                       </strong>
 
                       <span>
@@ -3601,7 +3605,7 @@ return (
                     key={bye.id}
                   >
                     <strong>
-                      {getPlayerName(bye.telegram_id)}
+                      {getPlayerName(bye.player_id)}
                     </strong>
                     <span>BYE · DESCANSA ESTA JORNADA</span>
                   </article>
