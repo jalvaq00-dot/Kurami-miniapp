@@ -1621,6 +1621,90 @@ async function loadMatchSchedule(matchId) {
     setScheduleLoading(false);
   }
 }
+  
+async function handleStartMatch() {
+  if (!selectedScheduleMatch) {
+    setScheduleError('No hay ningún enfrentamiento seleccionado.');
+    return;
+  }
+
+  const confirmed = window.confirm(
+    '¿Iniciar este enfrentamiento?'
+  );
+
+  if (!confirmed) return;
+
+  setScheduleActionLoading(true);
+  setScheduleError('');
+  setScheduleMessage('');
+
+  try {
+    const headers = {
+      'Content-Type': 'application/json'
+    };
+
+    const initData = tg?.initData || '';
+
+    if (!initData) {
+      const {
+        data: { session },
+        error: sessionError
+      } = await supabase.auth.getSession();
+
+      if (sessionError || !session?.access_token) {
+        throw new Error(
+          'Tu sesión ha caducado. Inicia sesión de nuevo.'
+        );
+      }
+
+      headers.Authorization = `Bearer ${session.access_token}`;
+    }
+
+    const response = await fetch('/api/tournament-matches', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        initData,
+        action: 'start_match',
+        matchId: selectedScheduleMatch.id
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.error || 'No se pudo iniciar el enfrentamiento.'
+      );
+    }
+
+    const updatedMatch = {
+      ...selectedScheduleMatch,
+      ...(data.match || {}),
+      status: 'in_progress'
+    };
+
+    setSelectedScheduleMatch(updatedMatch);
+
+    setTournamentDrawData(previous => ({
+      ...previous,
+      matches: (previous?.matches || []).map(match =>
+        match.id === selectedScheduleMatch.id
+          ? { ...match, ...updatedMatch }
+          : match
+      )
+    }));
+
+    setScheduleMessage('¡Enfrentamiento iniciado correctamente!');
+
+  } catch (error) {
+    console.error('Start match failed:', error);
+    setScheduleError(error.message);
+  } finally {
+    setScheduleActionLoading(false);
+  }
+}
+
   async function handleSubmitMatchResult(judge = false) {
   if (!selectedScheduleMatch) return;
 
