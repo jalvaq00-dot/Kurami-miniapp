@@ -1931,20 +1931,12 @@ async function handleFindCommonAvailability() {
   setScheduleMessage('');
 
   try {
-    const response = await fetch('/api/tournament-scheduling', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        initData: tg?.initData,
-        action: 'create_schedule_proposal',
-        matchId: selectedScheduleMatch.id,
-        slotStart,
-        slotEnd
-      })
-    });
-
+    const result = await schedulingApiRequest({
+  action: 'create_schedule_proposal',
+  matchId: selectedScheduleMatch.id,
+  slotStart,
+  slotEnd
+});
     const result = await response.json();
 
     if (!response.ok) {
@@ -1971,18 +1963,11 @@ async function handleFindCommonAvailability() {
   setScheduleMessage('');
 
   try {
-    const response = await fetch('/api/tournament-scheduling', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        initData: tg?.initData,
-        action,
-        matchId: selectedScheduleMatch.id,
-        scheduleId
-      })
-    });
+    const result = await schedulingApiRequest({
+  action,
+  matchId: selectedScheduleMatch.id,
+  scheduleId
+});
 
     const result = await response.json();
 
