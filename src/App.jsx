@@ -1937,7 +1937,6 @@ async function handleFindCommonAvailability() {
   slotStart,
   slotEnd
 });
-    const result = await response.json();
 
     if (!response.ok) {
       throw new Error(
@@ -1968,8 +1967,6 @@ async function handleFindCommonAvailability() {
   matchId: selectedScheduleMatch.id,
   scheduleId
 });
-
-    const result = await response.json();
 
     if (!response.ok) {
       throw new Error(
