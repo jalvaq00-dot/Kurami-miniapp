@@ -1917,6 +1917,47 @@ async function handleViewIncomingMatch(matchId) {
 
   return result;
 }
+  async function teamsApiRequest(payload) {
+  const headers = {
+    'Content-Type': 'application/json'
+  };
+
+  const initData = tg?.initData || '';
+
+  if (!initData) {
+    const {
+      data: { session },
+      error
+    } = await supabase.auth.getSession();
+
+    if (error || !session?.access_token) {
+      throw new Error(
+        'Debes iniciar sesión para gestionar tus equipos.'
+      );
+    }
+
+    headers.Authorization = `Bearer ${session.access_token}`;
+  }
+
+  const response = await fetch('/api/tournament_teams', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      ...payload,
+      initData
+    })
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      result.error || 'Error al gestionar el equipo Pokémon.'
+    );
+  }
+
+  return result;
+}
   
 async function handleAddAvailability() {
   if (!selectedScheduleMatch) return;
