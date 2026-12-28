@@ -2,7 +2,18 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function verifyTelegram(initData, botToken) {
+  if (
+    typeof initData !== 'string' ||
+    !initData ||
+    !botToken
+  ) {
+    return null;
+  }
+
   const params = new URLSearchParams(initData);
   const receivedHash = params.get('hash');
 
@@ -26,7 +37,12 @@ function verifyTelegram(initData, botToken) {
     .update(dataCheckString)
     .digest();
 
-  if (!timingSafeEqual(calculatedHash, Buffer.from(receivedHash, 'hex'))) {
+  const receivedBuffer = Buffer.from(receivedHash, 'hex');
+
+  if (
+    receivedBuffer.length !== calculatedHash.length ||
+    !timingSafeEqual(calculatedHash, receivedBuffer)
+  ) {
     return null;
   }
 
@@ -48,9 +64,6 @@ function verifyTelegram(initData, botToken) {
   }
 }
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({
@@ -65,36 +78,21 @@ export default async function handler(req, res) {
       TELEGRAM_BOT_TOKEN
     } = process.env;
 
-    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY || !TELEGRAM_BOT_TOKEN) {
+    if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
       return res.status(500).json({
         error: 'Server configuration incomplete'
       });
     }
 
     const {
-  initData,
-  action,
-  tournamentId,
-  matchId,
-  teamOwnerTelegramId,
-  teamPaste,
-  player1TelegramId,
-  player2TelegramId
-} = req.body || {};
-
-    if (typeof initData !== 'string' || initData.length > 10000) {
-      return res.status(400).json({
-        error: 'Invalid Telegram data'
-      });
-    }
-
-    const user = verifyTelegram(initData, TELEGRAM_BOT_TOKEN);
-
-    if (!user || !Number.isSafeInteger(user.id)) {
-      return res.status(401).json({
-        error: 'Telegram verification failed'
-      });
-    }
+      initData = '',
+      action,
+      tournamentId,
+      matchId,
+      teamOwnerPlayerId,
+      teamPaste,
+      teamData
+    } = req.body || {};
 
     const supabase = createClient(
       SUPABASE_URL,
@@ -107,33 +105,108 @@ export default async function handler(req, res) {
       }
     );
 
-    // Verificar perfil autenticado
-    const { data: operator, error: operatorError } = await supabase
-      .from('profiles')
-      .select('telegram_id, role')
-      .eq('telegram_id', user.id)
-      .single();
+    // ==========================================
+    // AUTENTICACIÓN TELEGRAM O CHROME
+    // ==========================================
 
-    if (operatorError || !operator) {
+    let profile = null;
+
+    if (typeof initData === 'string' && initData.length > 0) {
+      if (initData.length > 10000) {
+        return res.status(400).json({
+          error: 'Invalid Telegram data'
+        });
+      }
+
+      const telegramUser = verifyTelegram(
+        initData,
+        TELEGRAM_BOT_TOKEN
+      );
+
+      if (
+        !telegramUser ||
+        !Number.isSafeInteger(telegramUser.id)
+      ) {
+        return res.status(401).json({
+          error: 'Telegram verification failed'
+        });
+      }
+
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('player_id, telegram_id, role')
+        .eq('telegram_id', telegramUser.id)
+        .maybeSingle();
+
+      if (error || !data) {
+        return res.status(403).json({
+          error: 'Authenticated profile required'
+        });
+      }
+
+      profile = data;
+    } else {
+      const authorization = req.headers.authorization || '';
+      const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
+
+      if (!tokenMatch) {
+        return res.status(401).json({
+          error: 'Authentication required'
+        });
+      }
+
+      const token = tokenMatch[1];
+
+      const {
+        data: { user },
+        error: userError
+      } = await supabase.auth.getUser(token);
+
+      if (userError || !user) {
+        return res.status(401).json({
+          error: 'Invalid authentication session'
+        });
+      }
+
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('player_id, telegram_id, role')
+        .eq('auth_user_id', user.id)
+        .maybeSingle();
+
+      if (error || !data) {
+        return res.status(403).json({
+          error: 'Authenticated profile required'
+        });
+      }
+
+      profile = data;
+    }
+
+    if (!profile.player_id) {
       return res.status(403).json({
-        error: 'Authenticated profile required'
+        error: 'Player profile ID required'
       });
     }
 
-    const isJudge = ['admin', 'staff'].includes(operator.role);
+    const isJudge = ['admin', 'staff'].includes(profile.role);
 
-    // Validar torneo
+    // ==========================================
+    // VALIDAR TORNEO
+    // ==========================================
+
     if (!UUID_REGEX.test(tournamentId || '')) {
       return res.status(400).json({
         error: 'Invalid tournament ID'
       });
     }
 
-    const { data: tournament, error: tournamentError } = await supabase
-      .from('tournaments')
-      .select('id, status, team_policy')
-      .eq('id', tournamentId)
-      .single();
+    const { data: tournament, error: tournamentError } =
+      await supabase
+        .from('tournaments')
+        .select('id, status, team_policy')
+        .eq('id', tournamentId)
+        .maybeSingle();
 
     if (tournamentError || !tournament) {
       return res.status(404).json({
@@ -141,52 +214,20 @@ export default async function handler(req, res) {
       });
     }
 
-    // ==========================================
-    // INICIAR COMBATE Y BLOQUEAR EQUIPOS
-    // ==========================================
+    if (
+      !['tournament_locked', 'per_match'].includes(
+        tournament.team_policy
+      )
+    ) {
+      return res.status(400).json({
+        error: 'Invalid tournament team policy'
+      });
+    }
 
+    // El inicio de partidas se gestiona desde tournament-matches.
     if (action === 'start_match') {
-      // Solo administradores y staff pueden iniciar combates
-      if (!isJudge) {
-        return res.status(403).json({
-          error: 'Administrator or staff access required'
-        });
-      }
-
-      if (!UUID_REGEX.test(matchId || '')) {
-        return res.status(400).json({
-          error: 'Invalid match ID'
-        });
-      }
-
-      if (!['planned', 'in_progress'].includes(tournament.status)) {
-        return res.status(403).json({
-          error: 'Tournament cannot start matches'
-        });
-      }
-
-      const { data: started, error: startError } = await supabase.rpc(
-        'start_tournament_match',
-        {
-          p_match_id: matchId,
-          p_tournament_id: tournamentId
-        }
-      );
-
-      if (startError || started !== true) {
-        console.error(
-          'Match start failed:',
-          startError?.message
-        );
-
-        return res.status(409).json({
-          error: 'Could not start match. Check that both players submitted their teams.'
-        });
-      }
-
-      return res.status(200).json({
-        success: true,
-        message: 'Match started and teams locked'
+      return res.status(400).json({
+        error: 'Use the tournament-matches endpoint to start matches'
       });
     }
 
@@ -201,7 +242,20 @@ export default async function handler(req, res) {
         teamPaste.length > 20000
       ) {
         return res.status(400).json({
-          error: 'Invalid team data'
+          error: 'Invalid team text'
+        });
+      }
+
+      if (
+        !teamData ||
+        typeof teamData !== 'object' ||
+        Array.isArray(teamData) ||
+        !Array.isArray(teamData.pokemon) ||
+        teamData.pokemon.length < 1 ||
+        teamData.pokemon.length > 6
+      ) {
+        return res.status(400).json({
+          error: 'Invalid structured team data'
         });
       }
 
@@ -211,13 +265,13 @@ export default async function handler(req, res) {
         });
       }
 
-      // Solo jugadores con inscripción aprobada
+      // Comprobar inscripción aprobada usando player_id.
       const { data: registration, error: registrationError } =
         await supabase
           .from('tournament_registrations')
           .select('id')
           .eq('tournament_id', tournamentId)
-          .eq('telegram_id', operator.telegram_id)
+          .eq('player_id', profile.player_id)
           .eq('status', 'approved')
           .maybeSingle();
 
@@ -229,7 +283,6 @@ export default async function handler(req, res) {
 
       let teamMatchId = null;
 
-      // Modalidad: equipo diferente por enfrentamiento
       if (tournament.team_policy === 'per_match') {
         if (!UUID_REGEX.test(matchId || '')) {
           return res.status(400).json({
@@ -237,19 +290,27 @@ export default async function handler(req, res) {
           });
         }
 
-        const { data: match, error: matchError } = await supabase
-          .from('tournament_matches')
-          .select('id, status, started_at')
-          .eq('id', matchId)
-          .eq('tournament_id', tournamentId)
-          .or(
-            `player1_telegram_id.eq.${operator.telegram_id},player2_telegram_id.eq.${operator.telegram_id}`
-          )
-          .maybeSingle();
+        const { data: match, error: matchError } =
+          await supabase
+            .from('tournament_matches')
+            .select('id, player1_id, player2_id, status, started_at')
+            .eq('id', matchId)
+            .eq('tournament_id', tournamentId)
+            .maybeSingle();
 
         if (matchError || !match) {
           return res.status(403).json({
             error: 'Match access denied'
+          });
+        }
+
+        const isParticipant =
+          match.player1_id === profile.player_id ||
+          match.player2_id === profile.player_id;
+
+        if (!isParticipant) {
+          return res.status(403).json({
+            error: 'You are not a participant in this match'
           });
         }
 
@@ -261,21 +322,22 @@ export default async function handler(req, res) {
 
         teamMatchId = match.id;
       } else {
-        // Modalidad: un equipo para todo el torneo
+        // Un solo equipo para todo el torneo.
         if (matchId) {
           return res.status(400).json({
             error: 'This tournament uses a general team'
           });
         }
 
-        // Comprobar si el jugador ya ha comenzado algún combate
+        // No permitir cambios después de que el jugador
+        // haya comenzado alguno de sus enfrentamientos.
         const { data: startedMatches, error: matchesError } =
           await supabase
             .from('tournament_matches')
             .select('id')
             .eq('tournament_id', tournamentId)
             .or(
-              `player1_telegram_id.eq.${operator.telegram_id},player2_telegram_id.eq.${operator.telegram_id}`
+              `player1_id.eq.${profile.player_id},player2_id.eq.${profile.player_id}`
             )
             .not('started_at', 'is', null)
             .limit(1);
@@ -293,70 +355,37 @@ export default async function handler(req, res) {
         }
       }
 
-      // Buscar equipo existente
-      let teamQuery = supabase
-        .from('tournament_teams')
-        .select('id, locked_at')
-        .eq('tournament_id', tournamentId)
-        .eq('telegram_id', operator.telegram_id);
+      // Guardar mediante la RPC SECURITY DEFINER.
+      const { data: savedTeam, error: saveError } =
+        await supabase.rpc(
+          'save_tournament_team_by_player',
+          {
+            p_tournament_id: tournamentId,
+            p_player_id: profile.player_id,
+            p_team_paste: teamPaste.trim(),
+            p_team_data: teamData,
+            p_match_id: teamMatchId
+          }
+        );
 
-      teamQuery = teamMatchId
-        ? teamQuery.eq('match_id', teamMatchId)
-        : teamQuery.is('match_id', null);
-
-      const { data: existingTeam, error: existingError } =
-        await teamQuery.maybeSingle();
-
-      if (existingError) {
-        return res.status(500).json({
-          error: 'Could not check existing team'
-        });
-      }
-
-      if (existingTeam?.locked_at) {
-        return res.status(403).json({
-          error: 'Team is locked'
-        });
-      }
-
-      let result;
-
-      if (existingTeam) {
-        result = await supabase
-          .from('tournament_teams')
-          .update({
-            team_paste: teamPaste.trim(),
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', existingTeam.id)
-          .is('locked_at', null)
-          .select('id')
-          .maybeSingle();
-      } else {
-        result = await supabase
-          .from('tournament_teams')
-          .insert({
-            tournament_id: tournamentId,
-            telegram_id: operator.telegram_id,
-            match_id: teamMatchId,
-            team_paste: teamPaste.trim()
-          })
-          .select('id')
-          .single();
-      }
-
-      if (result.error || !result.data) {
-        console.error('Team save failed:', result.error?.message);
+      if (saveError || !savedTeam?.success) {
+        console.error(
+          'Team save failed:',
+          saveError?.message || savedTeam
+        );
 
         return res.status(409).json({
-          error: 'Could not save team. It may already be locked.'
+          error: saveError?.message ||
+            'Could not save team. It may already be locked.'
         });
       }
 
       return res.status(200).json({
         success: true,
         message: 'Team saved successfully',
-        teamId: result.data.id
+        teamId: savedTeam.team_id,
+        pokemonCount: savedTeam.pokemon_count,
+        locked: savedTeam.locked
       });
     }
 
@@ -365,18 +394,25 @@ export default async function handler(req, res) {
     // ==========================================
 
     if (action === 'get_team') {
-      const ownerId = Number(teamOwnerTelegramId);
-
-      if (!Number.isSafeInteger(ownerId) || ownerId <= 0) {
+      if (!UUID_REGEX.test(teamOwnerPlayerId || '')) {
         return res.status(400).json({
           error: 'Invalid team owner'
         });
       }
 
-      const isOwner = ownerId === operator.telegram_id;
+      const isOwner =
+        teamOwnerPlayerId === profile.player_id;
 
-      // Los jueces y propietarios pueden consultar sus equipos.
-      // El rival necesita autorización OTS.
+      if (tournament.team_policy === 'per_match') {
+        if (!UUID_REGEX.test(matchId || '')) {
+          return res.status(400).json({
+            error: 'Match ID required for this tournament'
+          });
+        }
+      }
+
+      // El propietario y los jueces pueden consultar el equipo.
+      // El rival solo puede hacerlo después de comenzar el combate.
       if (!isOwner && !isJudge) {
         if (!UUID_REGEX.test(matchId || '')) {
           return res.status(403).json({
@@ -384,14 +420,15 @@ export default async function handler(req, res) {
           });
         }
 
-        const { data: match, error: matchError } = await supabase
-          .from('tournament_matches')
-          .select(
-            'id, player1_telegram_id, player2_telegram_id, status, started_at'
-          )
-          .eq('id', matchId)
-          .eq('tournament_id', tournamentId)
-          .maybeSingle();
+        const { data: match, error: matchError } =
+          await supabase
+            .from('tournament_matches')
+            .select(
+              'id, player1_id, player2_id, status, started_at'
+            )
+            .eq('id', matchId)
+            .eq('tournament_id', tournamentId)
+            .maybeSingle();
 
         if (matchError || !match) {
           return res.status(403).json({
@@ -401,12 +438,12 @@ export default async function handler(req, res) {
 
         const isParticipant =
           (
-            match.player1_telegram_id === operator.telegram_id &&
-            match.player2_telegram_id === ownerId
+            match.player1_id === profile.player_id &&
+            match.player2_id === teamOwnerPlayerId
           ) ||
           (
-            match.player2_telegram_id === operator.telegram_id &&
-            match.player1_telegram_id === ownerId
+            match.player2_id === profile.player_id &&
+            match.player1_id === teamOwnerPlayerId
           );
 
         if (!isParticipant) {
@@ -426,20 +463,16 @@ export default async function handler(req, res) {
         }
       }
 
-      // Buscar equipo según la modalidad
+      // Buscar equipo por el identificador canónico del jugador.
       let teamQuery = supabase
         .from('tournament_teams')
-        .select('id, tournament_id, telegram_id, match_id, team_paste, team_data, created_at, updated_at, locked_at')
+        .select(
+          'id, tournament_id, player_id, match_id, team_paste, team_data, created_at, updated_at, locked_at'
+        )
         .eq('tournament_id', tournamentId)
-        .eq('telegram_id', ownerId);
+        .eq('player_id', teamOwnerPlayerId);
 
       if (tournament.team_policy === 'per_match') {
-        if (!UUID_REGEX.test(matchId || '')) {
-          return res.status(400).json({
-            error: 'Match ID required for this tournament'
-          });
-        }
-
         teamQuery = teamQuery.eq('match_id', matchId);
       } else {
         teamQuery = teamQuery.is('match_id', null);
@@ -449,6 +482,8 @@ export default async function handler(req, res) {
         await teamQuery.maybeSingle();
 
       if (teamError) {
+        console.error('Team load failed:', teamError.message);
+
         return res.status(500).json({
           error: 'Could not load team'
         });
