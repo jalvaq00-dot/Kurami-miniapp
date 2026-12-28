@@ -1958,6 +1958,231 @@ async function handleViewIncomingMatch(matchId) {
 
   return result;
 }
+ function parseShowdownTeam(text) {
+  if (typeof text !== 'string' || !text.trim()) {
+    throw new Error('Introduce un equipo de Pokémon Showdown.');
+  }
+
+  const blocks = text
+    .trim()
+    .split(/\r?\n\s*\r?\n/)
+    .map(block => block.trim())
+    .filter(Boolean);
+
+  if (blocks.length < 1 || blocks.length > 6) {
+    throw new Error('El equipo debe contener entre 1 y 6 Pokémon.');
+  }
+
+  const pokemon = blocks.map((block, index) => {
+    const lines = block
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(Boolean);
+
+    let header = lines[0];
+    const itemParts = header.split('@');
+
+    if (itemParts.length > 2) {
+      throw new Error(`Formato incorrecto en el Pokémon ${index + 1}.`);
+    }
+
+    header = itemParts[0].trim();
+    const item = itemParts[1]?.trim() || '';
+
+    let gender = '';
+    const genderMatch = header.match(/\s+\(([MF])\)\s*$/i);
+
+    if (genderMatch) {
+      gender = genderMatch[1].toUpperCase();
+      header = header.slice(0, genderMatch.index).trim();
+    }
+
+    let nickname = '';
+    let species = header;
+
+    const speciesMatch = header.match(/^(.*?)\s+\(([^()]+)\)$/);
+
+    if (speciesMatch) {
+      nickname = speciesMatch[1].trim();
+      species = speciesMatch[2].trim();
+    }
+
+    if (!species) {
+      throw new Error(`No se reconoce el Pokémon ${index + 1}.`);
+    }
+
+    const pokemonData = {
+      species,
+      nickname,
+      item,
+      ability: '',
+      level: 50,
+      nature: '',
+      tera_type: '',
+      gender,
+      shiny: false,
+      evs: {
+        hp: 0, atk: 0, def: 0,
+        spa: 0, spd: 0, spe: 0
+      },
+      ivs: {
+        hp: 31, atk: 31, def: 31,
+        spa: 31, spd: 31, spe: 31
+      },
+      moves: []
+    };
+
+    for (const line of lines.slice(1)) {
+      let match;
+
+      if ((match = line.match(/^Ability:\s*(.+)$/i))) {
+        pokemonData.ability = match[1].trim();
+      } else if ((match = line.match(/^Level:\s*(\d+)$/i))) {
+        pokemonData.level = Number(match[1]);
+      } else if ((match = line.match(/^Tera Type:\s*(.+)$/i))) {
+        pokemonData.tera_type = match[1].trim();
+      } else if ((match = line.match(/^EVs:\s*(.+)$/i))) {
+        pokemonData.evs = parseShowdownStats(match[1]);
+      } else if ((match = line.match(/^IVs:\s*(.+)$/i))) {
+        pokemonData.ivs = parseShowdownStats(match[1], 31);
+      } else if ((match = line.match(/^(.+?) Nature$/i))) {
+        pokemonData.nature = match[1].trim();
+      } else if (/^Shiny:\s*Yes$/i.test(line)) {
+        pokemonData.shiny = true;
+      } else if ((match = line.match(/^Gender:\s*(M|F)$/i))) {
+        pokemonData.gender = match[1].toUpperCase();
+      } else if (line.startsWith('- ')) {
+        pokemonData.moves.push(line.slice(2).trim());
+      }
+    }
+
+    if (pokemonData.level < 1 || pokemonData.level > 100) {
+      throw new Error(`Nivel no válido para ${species}.`);
+    }
+
+    if (pokemonData.moves.length > 4) {
+      throw new Error(`${species} tiene más de cuatro movimientos.`);
+    }
+
+    return pokemonData;
+  });
+
+  return {
+    schema_version: 1,
+    source: 'showdown',
+    pokemon
+  };
+}
+function parseShowdownStats(text, defaultValue = 0) {
+  const stats = {
+    hp: defaultValue,
+    atk: defaultValue,
+    def: defaultValue,
+    spa: defaultValue,
+    spd: defaultValue,
+    spe: defaultValue
+  };
+
+  const statMap = {
+    HP: 'hp',
+    Atk: 'atk',
+    Def: 'def',
+    SpA: 'spa',
+    SpD: 'spd',
+    Spe: 'spe'
+  };
+
+  const entries = text.split('/');
+
+  for (const entry of entries) {
+    const match = entry.trim().match(/^(\d+)\s+(HP|Atk|Def|SpA|SpD|Spe)$/i);
+
+    if (!match) {
+      throw new Error(`Estadística no reconocida: ${entry.trim()}`);
+    }
+
+    const key = statMap[
+      Object.keys(statMap).find(
+        name => name.toLowerCase() === match[2].toLowerCase()
+      )
+    ];
+
+    if (!key) {
+      throw new Error(`Estadística no válida: ${match[2]}`);
+    }
+
+    stats[key] = Number(match[1]);
+  }
+
+  return stats;
+}
+
+  function handleImportShowdownTeam() {
+  try {
+    setTeamError('');
+    setTeamMessage('');
+
+    const parsedTeam = parseShowdownTeam(teamPaste);
+
+    setTeamData(parsedTeam);
+    setTeamMessage(
+      `Equipo importado correctamente: ${parsedTeam.pokemon.length} Pokémon.`
+    );
+  } catch (error) {
+    setTeamData(null);
+    setTeamError(
+      error.message || 'No se pudo interpretar el equipo.'
+    );
+  }
+}
+
+function handleClearTeam() {
+  setTeamPaste('');
+  setTeamData(null);
+  setTeamError('');
+  setTeamMessage('');
+}
+  async function handleSaveTeam() {
+  if (!selectedScheduleMatch?.id || !selectedDrawTournament?.id) {
+    setTeamError('No se ha seleccionado un torneo o enfrentamiento.');
+    return;
+  }
+
+  if (!teamData || !Array.isArray(teamData.pokemon)) {
+    setTeamError('Primero debes importar un equipo válido.');
+    return;
+  }
+
+  setTeamSaving(true);
+  setTeamError('');
+  setTeamMessage('');
+
+  try {
+    const teamPolicy = selectedDrawTournament.team_policy;
+
+    const payload = {
+      action: 'save_team',
+      tournamentId: selectedDrawTournament.id,
+      matchId: teamPolicy === 'per_match'
+        ? selectedScheduleMatch.id
+        : null,
+      teamPaste: teamPaste.trim(),
+      teamData
+    };
+
+    const result = await teamsApiRequest(payload);
+
+    setTeamMessage(
+      result.message || 'Equipo guardado correctamente.'
+    );
+  } catch (error) {
+    setTeamError(
+      error.message || 'No se pudo guardar el equipo.'
+    );
+  } finally {
+    setTeamSaving(false);
+  }
+}
   
 async function handleAddAvailability() {
   if (!selectedScheduleMatch) return;
@@ -3334,6 +3559,145 @@ return (
             {getSchedulePlayerName(selectedScheduleMatch.player2_id)}
           </strong>
         </p>
+        <div className="team-management-section">
+  <div className="team-management-header">
+    <h3>MI EQUIPO POKÉMON</h3>
+    <p>
+      {selectedDrawTournament?.team_policy === 'per_match'
+        ? 'Este equipo será utilizado únicamente en este enfrentamiento.'
+        : 'Este equipo será utilizado durante todo el torneo.'}
+    </p>
+  </div>
+
+  <div className="team-editor-tabs">
+    <button
+      type="button"
+      className={teamEditorMode === 'showdown' ? 'active' : ''}
+      onClick={() => setTeamEditorMode('showdown')}
+    >
+      IMPORTAR SHOWDOWN
+    </button>
+    <button
+      type="button"
+      className={teamEditorMode === 'manual' ? 'active' : ''}
+      onClick={() => setTeamEditorMode('manual')}
+    >
+      EDICIÓN MANUAL
+    </button>
+  </div>
+
+  {teamEditorMode === 'showdown' && (
+    <div className="team-showdown-editor">
+      <label htmlFor="team-showdown-input">
+        PEGA AQUÍ TU EQUIPO DE POKÉMON SHOWDOWN
+      </label>
+
+      <textarea
+        id="team-showdown-input"
+        value={teamPaste}
+        onChange={(event) => {
+          setTeamPaste(event.target.value);
+          setTeamError('');
+          setTeamMessage('');
+        }}
+        placeholder={`Garchomp @ Clear Amulet
+Ability: Rough Skin
+Level: 50
+Tera Type: Ground
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Earthquake
+- Dragon Claw
+- Rock Slide
+- Protect`}
+        rows={12}
+        maxLength={20000}
+      />
+
+      <button
+        type="button"
+        onClick={handleImportShowdownTeam}
+        disabled={!teamPaste.trim() || teamLoading || teamSaving}
+      >
+        IMPORTAR EQUIPO
+      </button>
+    </div>
+  )}
+
+  {teamEditorMode === 'manual' && (
+    <div className="team-manual-editor">
+      <p>
+        El editor manual se habilitará en la siguiente fase.
+        Por ahora puedes importar tu equipo mediante Pokémon Showdown.
+      </p>
+    </div>
+  )}
+
+  {teamData?.pokemon?.length > 0 && (
+    <div className="team-preview">
+      <h4>EQUIPO IMPORTADO</h4>
+
+      <div className="team-preview-grid">
+        {teamData.pokemon.map((pokemon, index) => (
+          <div
+            className="team-preview-card"
+            key={`${pokemon.species}-${index}`}
+          >
+            <strong>{pokemon.species}</strong>
+
+            {pokemon.nickname && (
+              <span>Apodo: {pokemon.nickname}</span>
+            )}
+
+            <span>
+              Objeto: {pokemon.item || 'Ninguno'}
+            </span>
+
+            <span>
+              Habilidad: {pokemon.ability || 'No indicada'}
+            </span>
+
+            <span>
+              Naturaleza: {pokemon.nature || 'No indicada'}
+            </span>
+
+            <span>
+              Movimientos: {pokemon.moves.length}/4
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        onClick={handleSaveTeam}
+        disabled={teamSaving}
+      >
+        {teamSaving ? 'GUARDANDO EQUIPO...' : 'GUARDAR MI EQUIPO'}
+      </button>
+
+      <button
+        type="button"
+        onClick={handleClearTeam}
+        disabled={teamSaving}
+      >
+        LIMPIAR EQUIPO
+      </button>
+    </div>
+  )}
+
+  {teamError && (
+    <div className="team-feedback error">
+      {teamError}
+    </div>
+  )}
+
+  {teamMessage && (
+    <div className="team-feedback success">
+      {teamMessage}
+    </div>
+  )}
+</div>
         <h3>REGISTRAR MI DISPONIBILIDAD</h3>
 
 <label>Disponible desde</label>
