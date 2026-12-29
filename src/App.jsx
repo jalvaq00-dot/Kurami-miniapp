@@ -1892,6 +1892,22 @@ async function handleViewIncomingMatch(matchId) {
   selectedDrawTournament,
   drawLoading
 ]);
+useEffect(() => {
+  if (
+    !selectedScheduleMatch?.id ||
+    !selectedDrawTournament?.id ||
+    !profile?.player_id
+  ) {
+    return;
+  }
+
+  handleLoadTeam();
+}, [
+  selectedScheduleMatch?.id,
+  selectedDrawTournament?.id,
+  profile?.player_id
+]);
+  
   async function schedulingApiRequest(payload) {
   const headers = {
     'Content-Type': 'application/json'
@@ -2170,6 +2186,50 @@ function handleClearTeam() {
   setTeamError('');
   setTeamMessage('');
 }
+async function handleLoadTeam() {
+  if (!selectedScheduleMatch?.id || !selectedDrawTournament?.id) {
+    return;
+  }
+
+  if (!profile?.player_id) {
+    setTeamError('No se ha podido identificar tu perfil.');
+    return;
+  }
+
+  setTeamLoading(true);
+  setTeamError('');
+  setTeamMessage('');
+
+  try {
+    const result = await teamsApiRequest({
+      action: 'get_team',
+      tournamentId: selectedDrawTournament.id,
+      matchId:
+        selectedDrawTournament.team_policy === 'per_match'
+          ? selectedScheduleMatch.id
+          : null,
+      teamOwnerPlayerId: profile.player_id
+    });
+
+    setTeamPaste(result.team.team_paste || '');
+    setTeamData(result.team.team_data || null);
+
+    setTeamMessage('Tu equipo guardado se ha cargado correctamente.');
+  } catch (error) {
+    if (error.message === 'Team not found') {
+      setTeamPaste('');
+      setTeamData(null);
+      setTeamMessage('Todavía no tienes un equipo guardado.');
+    } else {
+      setTeamError(
+        error.message || 'No se pudo recuperar tu equipo.'
+      );
+    }
+  } finally {
+    setTeamLoading(false);
+  }
+}
+  
   async function handleSaveTeam() {
   if (!selectedScheduleMatch?.id || !selectedDrawTournament?.id) {
     setTeamError('No se ha seleccionado un torneo o enfrentamiento.');
