@@ -1960,7 +1960,23 @@ async function handleViewIncomingMatch(matchId) {
     })
   });
 
-  const result = await response.json();
+  const responseText = await response.text();
+
+let result;
+
+try {
+  result = JSON.parse(responseText);
+} catch (parseError) {
+  console.error('Teams API non-JSON response:', {
+    status: response.status,
+    statusText: response.statusText,
+    response: responseText.slice(0, 1000)
+  });
+
+  throw new Error(
+    `La API de equipos no ha devuelto JSON. HTTP ${response.status}: ${responseText.slice(0, 200)}`
+  );
+}
 
   if (!response.ok) {
     throw new Error(
