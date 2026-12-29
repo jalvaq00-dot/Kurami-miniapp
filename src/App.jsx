@@ -273,6 +273,10 @@ const [teamSaving, setTeamSaving] = useState(false);
 const [teamError, setTeamError] = useState('');
 const [teamMessage, setTeamMessage] = useState('');
 const [teamEditorMode, setTeamEditorMode] = useState('showdown');
+  // Visualización del equipo rival
+const [opponentTeamData, setOpponentTeamData] = useState(null);
+const [opponentTeamLoading, setOpponentTeamLoading] = useState(false);
+const [opponentTeamError, setOpponentTeamError] = useState('');
   const [availabilityFrom, setAvailabilityFrom] = useState('');
 const [availabilityUntil, setAvailabilityUntil] = useState('');
 
@@ -1707,7 +1711,10 @@ async function handleStartMatch() {
       )
     }));
 
-    setScheduleMessage('¡Enfrentamiento iniciado correctamente!');
+  setScheduleMessage('¡Enfrentamiento iniciado correctamente!');
+
+// Cargar el equipo rival ahora que el combate está iniciado.
+await handleLoadOpponentTeam();
 
   } catch (error) {
     console.error('Start match failed:', error);
@@ -1901,9 +1908,22 @@ useEffect(() => {
     return;
   }
 
+  setOpponentTeamData(null);
+  setOpponentTeamError('');
+
   handleLoadTeam();
+
+  if (
+    selectedScheduleMatch.status === 'in_progress' ||
+    selectedScheduleMatch.status === 'completed' ||
+    selectedScheduleMatch.started_at
+  ) {
+    handleLoadOpponentTeam();
+  }
 }, [
   selectedScheduleMatch?.id,
+  selectedScheduleMatch?.status,
+  selectedScheduleMatch?.started_at,
   selectedDrawTournament?.id,
   profile?.player_id
 ]);
@@ -2227,6 +2247,56 @@ async function handleLoadTeam() {
     }
   } finally {
     setTeamLoading(false);
+  }
+}
+  async function handleLoadOpponentTeam() {
+  if (
+    !selectedScheduleMatch?.id ||
+    !selectedDrawTournament?.id ||
+    !profile?.player_id
+  ) {
+    return;
+  }
+
+  const match = selectedScheduleMatch;
+
+  const opponentPlayerId =
+    match.player1_id === profile.player_id
+      ? match.player2_id
+      : match.player1_id;
+
+  if (!opponentPlayerId) {
+    setOpponentTeamError('No se ha podido identificar al rival.');
+    return;
+  }
+
+  setOpponentTeamLoading(true);
+  setOpponentTeamError('');
+  setOpponentTeamData(null);
+
+  try {
+    const result = await teamsApiRequest({
+      action: 'get_team',
+      tournamentId: selectedDrawTournament.id,
+
+      // Se envía el ID del combate incluso con
+      // team_policy tournament_locked.
+      matchId: match.id,
+
+      teamOwnerPlayerId: opponentPlayerId
+    });
+
+    setOpponentTeamData(result.team.team_data || null);
+  } catch (error) {
+    if (error.message === 'Team not found') {
+      setOpponentTeamError('El rival todavía no tiene un equipo disponible.');
+    } else {
+      setOpponentTeamError(
+        error.message || 'No se pudo cargar el equipo del rival.'
+      );
+    }
+  } finally {
+    setOpponentTeamLoading(false);
   }
 }
   
@@ -3774,6 +3844,56 @@ Jolly Nature
       </button>
     </div>
   )}
+          {(opponentTeamLoading ||
+  opponentTeamError ||
+  opponentTeamData?.pokemon?.length > 0) && (
+  <div className="team-preview opponent-team-preview">
+    <h4>EQUIPO DEL RIVAL</h4>
+
+    {opponentTeamLoading && (
+      <p>CARGANDO EQUIPO DEL RIVAL...</p>
+    )}
+
+    {opponentTeamError && (
+      <div className="team-feedback error">
+        {opponentTeamError}
+      </div>
+    )}
+
+    {opponentTeamData?.pokemon?.length > 0 && (
+      <div className="team-preview-grid">
+        {opponentTeamData.pokemon.map((pokemon, index) => (
+          <div
+            className="team-preview-card"
+            key={`opponent-${pokemon.species}-${index}`}
+          >
+            <strong>{pokemon.species}</strong>
+
+            {pokemon.nickname && (
+              <span>Apodo: {pokemon.nickname}</span>
+            )}
+
+            <span>
+              Objeto: {pokemon.item || 'Ninguno'}
+            </span>
+
+            <span>
+              Habilidad: {pokemon.ability || 'No indicada'}
+            </span>
+
+            <span>
+              Naturaleza: {pokemon.nature || 'No indicada'}
+            </span>
+
+            <span>
+              Movimientos: {pokemon.moves?.length || 0}/4
+            </span>
+          </div>
+        ))}
+      </div>
+    )}
+  </div>
+)}
 
   {teamError && (
     <div className="team-feedback error">
