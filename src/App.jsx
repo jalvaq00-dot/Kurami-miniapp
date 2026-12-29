@@ -1593,6 +1593,10 @@ async function handleViewTournamentDraw(tournament) {
 
     setTournamentDrawData(result);
 
+if (result.tournament) {
+  setSelectedDrawTournament(result.tournament);
+}
+
   } catch (error) {
     console.error('Tournament matches loading failed:', error);
     setDrawViewError(error.message);
@@ -3597,6 +3601,7 @@ return (
         value={teamPaste}
         onChange={(event) => {
           setTeamPaste(event.target.value);
+            setTeamData(null);
           setTeamError('');
           setTeamMessage('');
         }}
