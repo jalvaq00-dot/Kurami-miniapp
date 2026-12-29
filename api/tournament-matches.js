@@ -293,17 +293,19 @@ if (matchId) {
   resolvedTournamentId = requestedMatch.tournament_id;
 }
     // Comprobar que el torneo existe.
-    const { data: tournament, error: tournamentError } = await supabase
-      .from('tournaments')
-      .select('id, name, pairing_system, current_round, total_rounds')
-     .eq('id', resolvedTournamentId)
-      .single();
+const { data: tournament, error: tournamentError } = await supabase
+  .from('tournaments')
+  .select(
+    'id, name, pairing_system, current_round, total_rounds, team_policy'
+  )
+  .eq('id', resolvedTournamentId)
+  .single();
 
-    if (tournamentError || !tournament) {
-      return res.status(404).json({
-        error: 'Tournament not found'
-      });
-    }
+if (tournamentError || !tournament) {
+  return res.status(404).json({
+    error: 'Tournament not found'
+  });
+}
 
     // Solo pueden consultar el sorteo sus participantes aprobados
     // o abandonados, además del administrador y el staff.
