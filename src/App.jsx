@@ -265,6 +265,14 @@ const [drawViewError, setDrawViewError] = useState('');
   const [matchScheduleData, setMatchScheduleData] = useState(null);
 const [scheduleLoading, setScheduleLoading] = useState(false);
   const [selectedScheduleMatch, setSelectedScheduleMatch] = useState(null);
+  // Gestión de equipos Pokémon
+const [teamPaste, setTeamPaste] = useState('');
+const [teamData, setTeamData] = useState(null);
+const [teamLoading, setTeamLoading] = useState(false);
+const [teamSaving, setTeamSaving] = useState(false);
+const [teamError, setTeamError] = useState('');
+const [teamMessage, setTeamMessage] = useState('');
+const [teamEditorMode, setTeamEditorMode] = useState('showdown');
   const [availabilityFrom, setAvailabilityFrom] = useState('');
 const [availabilityUntil, setAvailabilityUntil] = useState('');
 
