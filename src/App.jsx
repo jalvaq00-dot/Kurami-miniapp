@@ -1951,7 +1951,7 @@ async function handleViewIncomingMatch(matchId) {
     headers.Authorization = `Bearer ${session.access_token}`;
   }
 
-  const response = await fetch('/api/tournament_teams', {
+  const response = await fetch('/api/tournament-teams', {
     method: 'POST',
     headers,
     body: JSON.stringify({
