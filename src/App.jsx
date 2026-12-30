@@ -2260,11 +2260,18 @@ async function handleLoadTeam() {
 
   const match = selectedScheduleMatch;
 
-  const opponentPlayerId =
-    match.player1_id === profile.player_id
-      ? match.player2_id
-      : match.player1_id;
+  let opponentPlayerId = null;
 
+if (match.player1_id === profile.player_id) {
+  opponentPlayerId = match.player2_id;
+} else if (match.player2_id === profile.player_id) {
+  opponentPlayerId = match.player1_id;
+} else {
+  setOpponentTeamError(
+    'No formas parte de este enfrentamiento.'
+  );
+  return;
+}
   if (!opponentPlayerId) {
     setOpponentTeamError('No se ha podido identificar al rival.');
     return;
