@@ -1557,6 +1557,7 @@ async function handleCompleteTournamentRound(tournament, roundNumber) {
 
 
 
+
 async function handleViewTournamentDraw(tournament) {
   setSelectedDrawTournament(tournament);
   setTournamentDrawData(null);
@@ -1590,7 +1591,6 @@ async function handleViewTournamentDraw(tournament) {
       headers,
       body: JSON.stringify({
         initData,
-        action: 'get_matches',
         tournamentId: tournament.id
       })
     });
@@ -1612,8 +1612,6 @@ async function handleViewTournamentDraw(tournament) {
     setDrawLoading(false);
   }
 }
-
-
 
 async function handleSubmitMatchResult(judge = false) {
   if (!selectedScheduleMatch) return;
