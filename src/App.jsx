@@ -1585,108 +1585,40 @@ async function handleViewTournamentDraw(tournament) {
       headers.Authorization = `Bearer ${session.access_token}`;
     }
 
-    const response = await fetch('/api/tournament-matches', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        initData,
-        tournamentId: tournament.id
-      })
-    });
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        result.error ||
-        'No se pudieron cargar los enfrentamientos'
-      );
-    }
-
-    setTournamentDrawData(result);
-
-if (result.tournament) {
-  setSelectedDrawTournament(result.tournament);
-}
-
-  } catch (error) {
-    console.error('Tournament matches loading failed:', error);
-    setDrawViewError(error.message);
-  } finally {
-    setDrawLoading(false);
-  }
-}
-  
-async function loadMatchSchedule(matchId) {
-  setScheduleLoading(true);
-  setScheduleError('');
-  setScheduleMessage('');
-  setMatchScheduleData(null);
-
-  try {
-    const result = await schedulingApiRequest({
-      action: 'get_schedule_data',
-      matchId
-    });
-
-    setMatchScheduleData(result);
-  } catch (error) {
-    console.error('Match schedule loading failed:', error);
-    setScheduleError(error.message);
-  } finally {
-    setScheduleLoading(false);
-  }
-}
-  
-async function handleStartMatch() {
-  if (!selectedScheduleMatch) {
-    setScheduleError('No hay ningún enfrentamiento seleccionado.');
-    return;
-  }
-
-  const confirmed = window.confirm(
-    '¿Iniciar este enfrentamiento?'
-  );
-
-  if (!confirmed) return;
-
-  setScheduleActionLoading(true);
-  setScheduleError('');
-  setScheduleMessage('');
-
-  try {
     const headers = {
-      'Content-Type': 'application/json'
-    };
+  'Content-Type': 'application/json'
+};
 
-    const initData = tg?.initData || '';
+const initData = tg?.initData || '';
 
-    if (!initData) {
-      const {
-        data: { session },
-        error: sessionError
-      } = await supabase.auth.getSession();
+if (!initData) {
+  const {
+    data: { session },
+    error: sessionError
+  } = await supabase.auth.getSession();
 
-      if (sessionError || !session?.access_token) {
-        throw new Error(
-          'Tu sesión ha caducado. Inicia sesión de nuevo.'
-        );
-      }
+  if (sessionError || !session?.access_token) {
+    throw new Error(
+      'Tu sesión ha caducado. Inicia sesión de nuevo.'
+    );
+  }
 
-      headers.Authorization = `Bearer ${session.access_token}`;
-    }
+  headers.Authorization = `Bearer ${session.access_token}`;
+}
 
-    const response = await fetch('/api/tournament-matches', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        initData,
-        action: 'start_match',
-        matchId: selectedScheduleMatch.id
-      })
-    });
+const response = await fetch('/api/tournament-matches', {
+  method: 'POST',
+  headers,
+  body: JSON.stringify({
+    initData,
+    action: judge ? 'judge_result' : 'submit_result',
+    matchId: selectedScheduleMatch.id,
+    player1Score: score1,
+    player2Score: score2
+  })
+});
 
-    const data = await response.json();
+const data = await response.json();
 
     if (!response.ok) {
       throw new Error(
