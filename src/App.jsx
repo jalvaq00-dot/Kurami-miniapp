@@ -1556,6 +1556,7 @@ async function handleCompleteTournamentRound(tournament, roundNumber) {
 }
 
 
+
 async function handleViewTournamentDraw(tournament) {
   setSelectedDrawTournament(tournament);
   setTournamentDrawData(null);
@@ -1565,84 +1566,53 @@ async function handleViewTournamentDraw(tournament) {
   try {
     const initData = tg?.initData || '';
 
- const headers = {
-  'Content-Type': 'application/json'
-};
+    const headers = {
+      'Content-Type': 'application/json'
+    };
 
-const initData = tg?.initData || '';
+    if (!initData) {
+      const {
+        data: { session },
+        error: sessionError
+      } = await supabase.auth.getSession();
 
-if (!initData) {
-  const {
-    data: { session },
-    error: sessionError
-  } = await supabase.auth.getSession();
+      if (sessionError || !session?.access_token) {
+        throw new Error(
+          'Tu sesión ha caducado. Inicia sesión de nuevo.'
+        );
+      }
 
-  if (sessionError || !session?.access_token) {
-    throw new Error(
-      'Tu sesión ha caducado. Inicia sesión de nuevo.'
-    );
-  }
+      headers.Authorization = `Bearer ${session.access_token}`;
+    }
 
-  headers.Authorization = `Bearer ${session.access_token}`;
-}
-  if (sessionError || !session?.access_token) {
-    throw new Error(
-      'Tu sesión ha caducado. Inicia sesión de nuevo.'
-    );
-  }
+    const response = await fetch('/api/tournament-matches', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        initData,
+        action: 'get_matches',
+        tournamentId: tournament.id
+      })
+    });
 
-  headers.Authorization = `Bearer ${session.access_token}`;
-}
-
-const response = await fetch('/api/tournament-matches', {
-  method: 'POST',
-  headers,
-  body: JSON.stringify({
-    initData,
-    action: judge ? 'judge_result' : 'submit_result',
-    matchId: selectedScheduleMatch.id,
-    player1Score: score1,
-    player2Score: score2
-  })
-});
-
-const data = await response.json();
+    const data = await response.json();
 
     if (!response.ok) {
       throw new Error(
-        data.error || 'No se pudo iniciar el enfrentamiento.'
+        data.error || 'No se pudieron cargar los enfrentamientos.'
       );
     }
 
-    const updatedMatch = {
-      ...selectedScheduleMatch,
-      ...(data.match || {}),
-      status: 'in_progress'
-    };
-
-    setSelectedScheduleMatch(updatedMatch);
-
-    setTournamentDrawData(previous => ({
-      ...previous,
-      matches: (previous?.matches || []).map(match =>
-        match.id === selectedScheduleMatch.id
-          ? { ...match, ...updatedMatch }
-          : match
-      )
-    }));
-
-  setScheduleMessage('¡Enfrentamiento iniciado correctamente!');
-
-// Cargar el equipo rival ahora que el combate está iniciado.
-await handleLoadOpponentTeam();
+    setTournamentDrawData(data);
 
   } catch (error) {
-    console.error('Start match failed:', error);
-    setScheduleError(error.message);
+    console.error('Load tournament draw failed:', error);
+    setDrawViewError(error.message);
   } finally {
-    setScheduleActionLoading(false);
+    setDrawLoading(false);
   }
 }
+
 
 
 async function handleSubmitMatchResult(judge = false) {
