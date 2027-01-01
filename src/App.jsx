@@ -1656,7 +1656,8 @@ await handleLoadOpponentTeam();
   }
 }
 
-  async function handleSubmitMatchResult(judge = false) {
+
+async function handleSubmitMatchResult(judge = false) {
   if (!selectedScheduleMatch) return;
 
   const score1 = Number(resultPlayer1Score);
@@ -1690,13 +1691,32 @@ await handleLoadOpponentTeam();
   setScheduleMessage('');
 
   try {
+    const headers = {
+      'Content-Type': 'application/json'
+    };
+
+    const initData = tg?.initData || '';
+
+    if (!initData) {
+      const {
+        data: { session },
+        error: sessionError
+      } = await supabase.auth.getSession();
+
+      if (sessionError || !session?.access_token) {
+        throw new Error(
+          'Tu sesión ha caducado. Inicia sesión de nuevo.'
+        );
+      }
+
+      headers.Authorization = `Bearer ${session.access_token}`;
+    }
+
     const response = await fetch('/api/tournament-matches', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
+      headers,
       body: JSON.stringify({
-        initData: tg?.initData,
+        initData,
         action: judge ? 'judge_result' : 'submit_result',
         matchId: selectedScheduleMatch.id,
         player1Score: score1,
@@ -1719,7 +1739,7 @@ await handleLoadOpponentTeam();
           result_status: result.status,
           player1_score: score1,
           player2_score: score2,
-          winner_telegram_id: result.winner_telegram_id,
+          winner_player_id: result.winner_player_id,
           completed_at: new Date().toISOString()
         }
       : {
@@ -1759,6 +1779,7 @@ await handleLoadOpponentTeam();
     setResultSubmitting(false);
   }
 }
+
 
 async function handleViewIncomingMatch(matchId) {
   setTournamentDrawData(null);
